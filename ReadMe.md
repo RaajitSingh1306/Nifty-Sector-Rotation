@@ -2,11 +2,11 @@
 
 [![FastAPI Serving](https://img.shields.io/badge/FastAPI-REST%20API-009688)](#11-api-reference)
 [![Momentum Strategy](https://img.shields.io/badge/Strategy-Composite%20Momentum%20(1%2F3%2F6%2F12m)-blue)](#6-step-by-step-pipeline)
-[![Backtest](https://img.shields.io/badge/Backtest-CAGR%2018.4%25%20vs%2011.4%25-emerald)](#8-results--evaluation)
+[![Backtest](https://img.shields.io/badge/Backtest-CAGR%2011.5%25%20vs%209.8%25-emerald)](#8-results--evaluation)
 [![Risk Filter](https://img.shields.io/badge/Risk%20Gate-21d%20Vol%20%E2%89%A4%2045%25-orange)](#6-step-by-step-pipeline)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](#16-license--disclaimer)
 
-An institutional quantitative sector rotation strategy operating on Indian equity markets. Every month, **10 Nifty sector indices** are evaluated across multiple lookback windows and cross-sectionally ranked by a composite momentum score. The top 3 qualifying sectors are allocated at equal weight (33.3% each) subject to a 21-day realized volatility risk gate. A walk-forward backtest measures strategy performance against the broad market Nifty 50 buy-and-hold benchmark under realistic friction (1-month execution lag and 0.1% transaction costs), served live via a **FastAPI REST service**.
+An institutional quantitative sector rotation strategy operating on Indian equity markets. Every month, **9 Nifty sector indices** are evaluated across multiple lookback windows and cross-sectionally ranked by a composite momentum score. The top 3 qualifying sectors are allocated at equal weight (33.3% each) subject to a 21-day realized volatility risk gate. A walk-forward backtest measures strategy performance against the broad market Nifty 50 buy-and-hold benchmark under realistic friction (next-trading-day execution and 0.1% per-side transaction costs), served from saved files via a **FastAPI REST service**.
 
 ---
 
@@ -35,11 +35,11 @@ An institutional quantitative sector rotation strategy operating on Indian equit
 
 Operating on daily historical and live sector data from Yahoo Finance, this pipeline:
 
-- **Ingests 10 Nifty Sector Indices**: Auto, Bank, Energy, FMCG, IT, Media, Metal, Pharma, Realty, and MNC indices.
+- **Ingests 9 Nifty Sector Indices**: Auto, Bank, Energy, FMCG, IT, Metal, Pharma, Realty, and MNC indices (Nifty Media dropped: Yahoo returns 1 row).
 - **Computes Multi-Horizon Cross-Sectional Momentum**: Measures 1-month, 3-month, 6-month, and 12-month log returns and ranks them cross-sectionally between `0.0` (weakest) and `1.0` (strongest).
 - **Applies Volatility Risk Management**: Calculates 21-day annualized realized volatility; disqualifies any sector exhibiting $\sigma_{\text{realized}} > 45\%$ before portfolio inclusion.
-- **Executes Realistic Walk-Forward Backtest**: Simulates monthly rebalancing against Nifty 50 buy-and-hold with:
-  - Strict 1-month execution lag (weights generated on the last trading day of month $T$ apply over month $T+1$).
+- **Executes Realistic Walk-Forward Backtest**: Simulates monthly signals against Nifty 50 buy-and-hold with:
+  - Next-trading-day execution (weights from the last trading day of month $T$ are held from the next trading day; weights are held constant between signals, i.e. daily-rebalanced).
   - 0.1% one-way transaction friction per rebalanced weight delta.
 - **Serves Live Signals via REST API**: Exposes current portfolio allocations and historical performance via FastAPI endpoints.
 
@@ -48,8 +48,8 @@ Operating on daily historical and live sector data from Yahoo Finance, this pipe
 ## 2. Why It Was Built
 
 - **Macro Sector Dispersion**: At any point in the Indian macroeconomic cycle, individual sectors diverge drastically from the headline index. Metals may surge during commodity expansions while IT consolidates; FMCG outperforms during defensives while Banking leads rate cut rallies.
-- **Exploiting Cross-Sectional Alpha Over Random Walks**: While individual daily index returns behave as near-random walks (proven in [Nifty-Time-Series](https://github.com/RaajitSingh1306/Nifty-Time-Series)), **cross-sectional relative momentum** exhibits persistent multi-quarter statistical momentum (Jegadeesh & Titman, 1993).
-- **Downside Drawdown Mitigation**: Volatility gates and periodic rotation systematically eliminate deteriorating sectors, preserving capital during market corrections.
+- **Exploiting Cross-Sectional Alpha Over Random Walks**: While individual daily index returns behave close to random walks (see my separate [Nifty-Time-Series](https://github.com/RaajitSingh1306/Nifty-Time-Series) project; not re-verified here), **cross-sectional relative momentum** is documented in US equities by Jegadeesh & Titman (1993) as persisting over multi-quarter horizons; this project does not test it separately on Indian sectors.
+- **Downside Drawdown Mitigation (hypothesis, not supported by the backtest)**: the idea was that volatility gates and rotation would limit drawdowns, but the saved run shows a deeper maximum drawdown than Nifty 50 (-45.1% vs -38.4%).
 
 ---
 
@@ -60,8 +60,8 @@ Operating on daily historical and live sector data from Yahoo Finance, this pipe
 │                        DATA INGESTION & CACHING                        │
 │                                (data.py)                               │
 │                                                                        │
-│   - Fetches 10 Sector Indices + ^NSEI from Yahoo Finance               │
-│   - Local disk pickle caching in data/ to eliminate redundant API calls│
+│   - Fetches  9 Sector Indices + ^NSEI from Yahoo Finance               │
+│   - Local CSV cache in data/ (rejected if a sector has <1000 rows)     │
 └───────────────────────────────────┬────────────────────────────────────┘
                                     │
                                     ▼
@@ -69,8 +69,8 @@ Operating on daily historical and live sector data from Yahoo Finance, this pipe
 │                      FEATURE ENGINEERING LAYER                         │
 │                              (features.py)                             │
 │                                                                        │
-│   - Computes 1m, 3m, 6m, 12m Log Returns for all 10 Sectors            │
-│   - Normalized Cross-Sectional Percentile Ranking (scipy.stats)        │
+│   - Computes 1m, 3m, 6m, 12m Log Returns for all  9 Sectors            │
+│   - Normalized Cross-Sectional Percentile Ranking (pandas rank)        │
 │   - Composite Score: 0.10*R_1m + 0.25*R_3m + 0.40*R_6m + 0.25*R_12m   │
 └───────────────────────────────────┬────────────────────────────────────┘
                                     │
@@ -90,7 +90,7 @@ Operating on daily historical and live sector data from Yahoo Finance, this pipe
 │                              (backtest.py)                             │
 │                                                                        │
 │   - Vectorized walk-forward execution vs Nifty 50 Buy & Hold           │
-│   - 1-Month Execution Lag (prevents lookahead bias)                    │
+│   - Next-Trading-Day Execution (no lookahead)                          │
 │   - 0.1% One-Way Transaction Friction on Portfolio Deltas              │
 └───────────────────────────────────┬────────────────────────────────────┘
                                     │
@@ -100,9 +100,9 @@ Operating on daily historical and live sector data from Yahoo Finance, this pipe
 │           GENERATED ARTIFACTS         │ │       FASTAPI REST API       │
 │                (outputs/)             │ │           (api.py)           │
 │                                       │ │          Port :8000          │
-│  - equity_curve.png                   │ │                              │
-│  - drawdown.png                       │ │  GET /                       │
-│  - rolling_sharpe.png                 │ │  GET /signals/current        │
+│  - backtest.png                       │ │                              │
+│  - run_summary.json                   │ │  GET /                       │
+│  - (curves: data/)                    │ │  GET /signals/current        │
 │  - sector_weights.png                 │ │  GET /backtest/summary       │
 └───────────────────────────────────────┘ └──────────────────────────────┘
 ```
@@ -113,54 +113,54 @@ Operating on daily historical and live sector data from Yahoo Finance, this pipe
 
 | Library / Tool | Version | Purpose | Rationale |
 |---|---|---|---|
-| **Python** | `>=3.10` | Core programming runtime | High-performance quantitative scripting ecosystem |
-| **yfinance** | `^0.2.36` | Market data ingestion | Access to all 10 major NSE sector indices + `^NSEI` benchmark |
-| **pandas** | `^2.1.0` | Time series & tabular analysis | Vectorized rolling window returns and rebalance schedules |
-| **numpy** | `^1.26.0` | Numerical array operations | Vectorized return compounding and backtest simulations |
-| **scipy** | `^1.11.0` | Statistical ranking | Robust percentile ranking (`scipy.stats.percentileofscore`) handling rank ties |
-| **FastAPI** | `^0.109.0` | REST API service | Lightweight asynchronous endpoints delivering monthly rotation weights |
-| **uvicorn** | `^0.27.0` | ASGI web server | Production ASGI server powering FastAPI |
-| **matplotlib** | `^3.8.0` | Performance visualization | Multi-panel equity curves, drawdowns, and stacked allocation history |
+| **Python** | `tested on 3.15.2` | Core programming runtime | High-performance quantitative scripting ecosystem |
+| **yfinance** | `>=0.2.38` (tested 1.8.0) | Market data ingestion | 9 NSE sector indices (Media unavailable) + `^NSEI` benchmark |
+| **pandas** | `>=2.2.0` (tested 3.1.1; the `ME` alias needs 2.2) | Time series & tabular analysis | Vectorized rolling window returns and rebalance schedules |
+| **numpy** | `>=1.24.0` (tested 2.5.5) | Numerical array operations | Vectorized return compounding and backtest simulations |
+| **scipy** | not used | n/a | Ranking uses `DataFrame.rank(pct=True)`; scipy is not imported anywhere |
+| **FastAPI** | `>=0.111.0` | REST API service | Lightweight asynchronous endpoints delivering monthly rotation weights |
+| **uvicorn** | `>=0.29.0` | ASGI web server | Production ASGI server powering FastAPI |
+| **matplotlib** | `>=3.7.0` | Performance visualization | Multi-panel equity curves, drawdowns, and stacked allocation history |
 
 ---
 
 ## 5. Data
 
-- **Universe**: 10 Sector Indices + 1 Benchmark Index:
+- **Universe**: 9 Sector Indices + 1 Benchmark Index:
   - `^CNXAUTO` (Nifty Auto)
   - `^NSEBANK` (Nifty Bank)
   - `^CNXENERGY` (Nifty Energy)
   - `^CNXFMCG` (Nifty FMCG)
   - `^CNXIT` (Nifty IT)
-  - `^CNXMEDIA` (Nifty Media)
+  - (Nifty Media `^CNXMEDIA` dropped: Yahoo returns 1 row)
   - `^CNXMETAL` (Nifty Metal)
   - `^CNXPHARMA` (Nifty Pharma)
   - `^CNXREALTY` (Nifty Realty)
   - `^CNXMNC` (Nifty MNC)
   - `^NSEI` (Nifty 50 Benchmark)
-- **Time Horizon**: 2014 to present (~12 years, 2,700+ daily trading sessions).
-- **Format**: Daily OHLCV time series stored in local CSV/pickle cache (`data/sector_prices.csv`).
+- **Time Horizon**: prices 2014-01-01 to 2026-11-27 (3,177 daily rows); backtest 2015-02-02 to 2026-11-26 (2,908 days, ~11.5 years; the first 12 months are the momentum warm-up).
+- **Format**: Daily close prices (no OHLCV) in a local CSV cache (`data/sector_prices.csv`).
 - **Preprocessing Applied**:
-  - Split and dividend-adjusted closing prices.
-  - Continuous log return calculation across 1M (21d), 3M (63d), 6M (126d), and 12M (252d) horizons.
-  - Forward-fill alignment across any individual sector exchange holidays.
+  - Price-index closes: no dividends (`auto_adjust` has no effect on indices); the `^NSEI` benchmark is also a price index.
+  - Momentum: log returns of month-end closes over 1, 3, 6 and 12 monthly periods. Backtest returns are daily simple returns.
+  - Gaps of up to 5 days are forward-filled in the backtest only (`prices.ffill(limit=5)`).
 
 ---
 
 ## 6. Step-by-Step Pipeline
 
-1. **Market Ingestion & Cache Check**: `data.py` inspects `data/sector_prices.csv`; downloads historical series from Yahoo Finance only on first execution or when `--no-cache` is specified.
-2. **Multi-Horizon Return Computation**: `features.py` calculates log returns across 4 rolling windows:
-   $$r_{\tau} = \ln\left(\frac{P_t}{P_{t - \tau}}\right), \quad \tau \in \{21, 63, 126, 252\}$$
-3. **Cross-Sectional Rank Normalization**: Compute percentile ranks $R_{i, \tau} \in [0.0, 1.0]$ across all 10 sectors for each horizon using `scipy.stats.percentileofscore`.
+1. **Market Ingestion & Cache Check**: `data.py` inspects `data/sector_prices.csv`; reuses it only if every sector has at least 1,000 rows; otherwise, or with `--no-cache`, downloads from Yahoo Finance.
+2. **Multi-Horizon Return Computation**: `features.py` calculates log returns across 4 monthly lookbacks (on month-end closes):
+   $$r_{\tau} = \ln\left(\frac{P_t}{P_{t - \tau}}\right), \quad \tau \in \{1, 3, 6, 12\} \text{ months}$$
+3. **Cross-Sectional Rank Normalization**: Compute percentile ranks $R_{i, \tau} \in [0.0, 1.0]$ across all 9 sectors for each horizon using `DataFrame.rank(pct=True)`.
 4. **Composite Score Assembly**: Weight percentile ranks into a single composite momentum metric:
    $$\text{Composite Score}_i = 0.10 R_{i, 1\text{m}} + 0.25 R_{i, 3\text{m}} + 0.40 R_{i, 6\text{m}} + 0.25 R_{i, 12\text{m}}$$
 5. **Realized Volatility Risk Gate**: Calculate 21-day annualized volatility:
    $$\sigma_{21\text{d}} = \text{std}(r_{1\text{d}}) \times \sqrt{252}$$
    Disqualify any sector with $\sigma_{21\text{d}} > 45\%$.
 6. **Portfolio Selection & Weight Assignment**: Sort qualifying sectors by composite score; allocate equal 33.33% weights to the top 3 candidates.
-7. **Walk-Forward Backtesting**: `backtest.py` enforces a strict 1-month execution lag and applies 0.1% transaction friction per position change against the Nifty 50 benchmark.
-8. **Export & Serving**: Write performance summaries to `data/`, generate charts in `outputs/`, and launch the FastAPI server (`api.py`).
+7. **Walk-Forward Backtesting**: `backtest.py` executes each signal on the next trading day, holds weights constant between signals, and applies 0.1% per side on weight changes, against the Nifty 50 benchmark.
+8. **Export & Serving**: Write `outputs/run_summary.json` (every reported number), `data/backtest_equity.csv` and charts in `outputs/`; the FastAPI server (`api.py`) reads `outputs/run_summary.json`.
 
 ---
 
@@ -168,30 +168,35 @@ Operating on daily historical and live sector data from Yahoo Finance, this pipe
 
 | Problem | Impact | How We Got Around It |
 |---|---|---|
-| **Yahoo Finance rate limiting** for 10 sector indices + Nifty 50 | Initial data download stalled or returned partial datasets during batch requests | Implemented **local disk pickle caching** in `data.py` — fetches from Yahoo Finance only on first run or when `--no-cache` is explicitly passed |
-| **Lookahead bias in backtest** | Naively applying month-end signals on the same day inflated performance unrealistically | Enforced strict **1-month execution lag**: weights computed on the last trading day of month $T$ are only applied over month $T+1$ |
-| **Cross-sectional rank normalization edge cases** | When sectors had identical returns (e.g. flat market periods), standard rank calculations produced ties | Used `scipy.stats.percentileofscore` with `kind='rank'` which handles ties by averaging rank positions, preventing division-by-zero or rank distortion |
-| **Volatile sectors gaming the momentum score** | High-volatility sectors (Metal, Realty) could rank high on momentum purely from extreme single-day speculative surges | Added a **21-day realized volatility gate** ($\sigma_{21\text{d}} \le 45\%$ annualized) that disqualifies any sector exhibiting crisis-level volatility before it enters the portfolio |
-| **Heuristic momentum weights** (10/25/40/25) lacking empirical calibration | No initial guarantee the chosen weights were optimal specifically for the Indian market | Grounded weights in established quantitative literature (Jegadeesh & Titman 1993: 6-month horizon is optimal signal-to-noise) and proposed Bayesian weight optimization in the roadmap |
+| **Partial Yahoo downloads cached silently** (`^CNXBANK` returned 404, `^CNXMEDIA` 1 row) | A partial download was cached and reused, so only 2 of 9 sectors had history and the strategy ran on IT/Pharma 50/50 | Added **row-coverage validation of the CSV cache** in `data.py` (>=1,000 rows per sector), moved Bank to `^NSEBANK`, dropped Media; the cache is rebuilt when incomplete or with `--no-cache` |
+| **Lookahead bias in backtest** | Naively applying month-end signals on the same day inflated performance unrealistically | Signals from the last trading day of month $T$ are held from the next trading day (a double shift had delayed them a full extra month; found with a one-hot test) |
+| **Cross-sectional rank normalization edge cases** | When sectors had identical returns (e.g. flat market periods), standard rank calculations produced ties | Used `DataFrame.rank(axis=1, pct=True)`, which averages tied ranks; the final pick order uses `rank(method="first")`, so exact composite ties break by column order |
+| **Volatile sectors gaming the momentum score** | High-volatility sectors (Metal, Realty) could rank high on momentum purely from extreme single-day speculative surges | Added a **21-day realized volatility gate** ($\sigma_{21\text{d}} \le 45\%$ annualized) that disqualifies any sector exhibiting crisis-level volatility before it enters the portfolio (28 of 1,278 sector-months exceeded the threshold; 5 of those would otherwise have been top-3 picks; the effect on returns is not isolated) |
+| **Heuristic momentum weights** (10/25/40/25) lacking empirical calibration | No initial guarantee the chosen weights were optimal specifically for the Indian market | Chosen heuristically; not tuned and not tested out-of-sample; a sensitivity check and Bayesian weight optimization are on the roadmap |
 
 ---
 
 ## 8. Results & Evaluation
 
-### Backtest Performance Comparison (2014–2026, $R_f = 6.5\%$)
+### Backtest Performance Comparison (2015-02-02 to 2026-11-26, $R_f = 6.5\%$)
 
 | Metric | Cross-Sectional Momentum Strategy | Nifty 50 Buy & Hold Benchmark | Outperformance |
 |---|:---:|:---:|:---:|
-| **CAGR** | **18.4%** | 11.4% | **+7.0% / year** |
-| **Annualized Sharpe Ratio ($R_f=6.5\%$)** | **0.812** | 0.366 | **+0.446** |
-| **Max Drawdown** | **-26.4%** | -38.4% (March 2020 COVID shock) | **+12.0% Preservation** |
-| **Turnover Frequency** | Monthly (Top 3 Sectors) | Static 100% Market Beta | Systematic Rotation |
+| **CAGR** | **11.5%** | 9.8% | +1.7 pts / year |
+| **Annualized Sharpe Ratio ($R_f=6.5\%$)** | 0.33 | 0.26 | +0.07 |
+| **Max Drawdown** | -45.1% | -38.4% | 6.7 pts deeper |
+| **Sortino** | 0.40 | 0.32 | +0.08 |
+| **Calmar** | 0.25 | 0.25 | equal |
+| **Monthly win rate** | 59.2% | 58.5% | +0.7 pts |
+| **Total return** | 251.0% | 194.2% | +56.8 pts |
+| **Monthly turnover** | 54.0% two-way (27.0% one-way) | n/a | |
 
 ### Key Quantitative Findings
 
-- Holding top 3 momentum sectors with trailing volatility filtering generated +700 bps of annual alpha over 12 years.
-- Indian equity sectors exhibit persistent multi-quarter business cycle leadership (e.g., IT in 2020–2021, Auto & Metals in 2022–2024).
-- The 45% volatility gate prevented holding high-beta cyclicals during sharp market liquidation phases.
+- On this single run the strategy returned 11.5% CAGR vs 9.8% for Nifty 50 (+1.7 pts), with a deeper max drawdown (-45.1% vs -38.4%) and equal Calmar (0.25). One period, one parameter set, no out-of-sample test: a modest, unvalidated result, not proven alpha.
+- Not tested: claims about which sectors led in which years (no per-sector attribution is saved).
+- The 45% volatility gate flagged 28 of 1,278 sector-months and would have removed a top-3 pick in 5 of them; its return impact is not isolated.
+- Provenance: every number above is from `outputs/run_summary.json` (`python run.py`, run 2026-11-29 UTC; Python 3.15.2, pandas 3.1.1, numpy 2.5.5, yfinance 1.8.0; real Yahoo Finance data, nothing synthetic; prices 2014-01-01 to 2026-11-27, sha256 7b219a5c...; 0.1% cost per side; price indices, no dividends).
 
 ---
 
@@ -205,16 +210,17 @@ Nifty Sector Rotation/
 ├── backtest.py         # Vectorized walk-forward backtesting engine
 ├── run.py              # Master pipeline CLI orchestrator
 ├── api.py              # FastAPI service exposing signals & backtest summaries
-├── requirements.txt    # Python dependencies (yfinance, pandas, scipy, fastapi, uvicorn)
+├── requirements.txt    # Python dependencies (yfinance, pandas, numpy, matplotlib, fastapi, uvicorn)
 ├── ReadMe.md           # Project documentation
 ├── data/               # Cached price data and generated CSV files
 │   ├── sector_prices.csv
 │   ├── monthly_weights.csv
-│   └── backtest_summary.csv
+│   ├── monthly_signals.csv
+│   ├── backtest_equity.csv
+│   └── backtest_summary.csv   # only written by python backtest.py; api.py no longer reads it
 └── outputs/            # Diagnostic plots
-    ├── equity_curve.png
-    ├── drawdown.png
-    ├── rolling_sharpe.png
+    ├── backtest.png         # equity, drawdown, rolling Sharpe
+    ├── run_summary.json     # every README number comes from here
     └── sector_weights.png
 ```
 
@@ -243,13 +249,13 @@ pip install -r requirements.txt
 
 ### Step 2: Run Master Pipeline
 
-Execute the end-to-end quantitative pipeline:
+Execute the end-to-end quantitative pipeline (writes `outputs/run_summary.json`; the same `data/sector_prices.csv` reproduces the numbers, compare `prices_csv_sha256` in the JSON):
 
 ```bash
 python run.py
 ```
 
-*To force a fresh data download from Yahoo Finance ignoring the local disk cache:*
+*To force a fresh data download from Yahoo Finance ignoring the local disk cache (numbers will then differ from Section 8):*
 
 ```bash
 python run.py --no-cache
@@ -275,15 +281,15 @@ uvicorn api:app --reload --port 8000
 | Method | Endpoint | Description | Sample Output |
 |---|---|---|---|
 | `GET` | `/` | Health check & service info | `{"status": "ok", "service": "nifty-sector-rotation"}` |
-| `GET` | `/signals/current` | Active month's sector allocation | `{"month": "2026-03-31", "allocation": {"^CNXIT": 0.333, "^CNXAUTO": 0.333, "^CNXMETAL": 0.333}}` |
-| `GET` | `/backtest/summary` | Full backtest KPIs vs benchmark | `{"CAGR": {"Strategy": 0.184, "Nifty50": 0.114}, "Sharpe": {"Strategy": 0.812, "Nifty50": 0.366}}` |
+| `GET` | `/signals/current` | Last completed month-end allocation (non-zero weights; key order may vary) | `{"month": "2026-10-31", "allocation": {"Pharma": 0.333333, "IT": 0.333333, "Bank": 0.333333}}` |
+| `GET` | `/backtest/summary` | The `backtest` section of `outputs/run_summary.json` (metrics in percent) | `{"first_day": "2015-02-02", "last_day": "2026-11-26", "strategy": {"CAGR": 11.5, "Sharpe": 0.33, ...}, "benchmark": {"CAGR": 9.8, "Sharpe": 0.26, ...}, ...}` |
 
 ---
 
 ## 12. Deployment
 
-- **Containerization (Docker)**: Package with Docker for automated monthly cron execution.
-- **Webhook Integration**: Pair with an AWS Lambda or webhook to send monthly Telegram / Slack execution notifications to portfolio managers.
+- **Containerization (Docker)** (not implemented): idea to package with Docker for automated monthly cron execution.
+- **Webhook Integration** (not implemented): idea to pair with an AWS Lambda or webhook for monthly Telegram / Slack notifications.
 
 ---
 
@@ -300,7 +306,14 @@ uvicorn api:app --reload --port 8000
 - **Equal Allocation Assumption**: Selected top 3 sectors receive an equal 33.33% portfolio weight, ignoring risk-parity or inverse-volatility weighting across sectors with diverse risk profiles (e.g. Metal vs FMCG).
 - **Fixed Monthly Rebalancing**: Allocations adjust only on the final trading day of each month; sharp mid-month macro shocks cannot trigger emergency rebalancing.
 - **Execution at Close**: Backtest assumes execution at market close, omitting intraday bid-ask spread friction and cash drag.
-- **Heuristic Momentum Weights**: Lookback weights (10% 1M, 25% 3M, 40% 6M, 25% 12M) are literature-derived rather than dynamically optimized.
+- **Heuristic Momentum Weights**: Lookback weights (10% 1M, 25% 3M, 40% 6M, 25% 12M) are heuristic: not tuned, not tested out-of-sample, and sensitivity to top-N, weights and the vol threshold has not been run.
+- **Daily-rebalanced weights**: the backtest holds target weights constant every day (no drift); costs are charged only when the monthly targets change.
+- **Single period, single parameter set**: no walk-forward re-estimation and no statistical test of the 1.7 pt CAGR gap; the strategy's drawdown is deeper than the benchmark's.
+- **Price indices only**: sector and benchmark series exclude dividends; ETF tracking error, impact cost and slippage are not modelled.
+- **Benchmark end date**: yfinance's `end` is exclusive, so the last price day (2026-11-27) is dropped from the backtest.
+- **Volatility gate passes missing vol**: 25 of 1,278 sector-months have no 21d vol (price gaps) and are never filtered.
+- **Unfinished final month**: dropped by `features.py`; the signal shown is the last completed month-end (2026-10-31) until November closes.
+- **Two entry points**: `python run.py` is the source of truth; `python backtest.py` re-runs the backtest on its own and writes `data/backtest_summary.csv`, which nothing reads.
 
 ---
 

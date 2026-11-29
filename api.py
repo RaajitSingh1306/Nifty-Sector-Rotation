@@ -10,6 +10,7 @@ Endpoints:
 Usage:
     uvicorn api:app --reload
 """
+import json
 from fastapi import FastAPI, HTTPException
 from pathlib import Path
 import pandas as pd
@@ -17,7 +18,7 @@ import pandas as pd
 app = FastAPI(title="Nifty Sector Rotation API", version="1.0")
 
 WEIGHTS_PATH = Path("data/monthly_weights.csv")
-BACKTEST_PATH = Path("data/backtest_summary.csv")
+BACKTEST_PATH = Path("outputs/run_summary.json")
 
 
 @app.get("/")
@@ -30,7 +31,7 @@ def current_signals():
     if not WEIGHTS_PATH.exists():
         raise HTTPException(503, "Run pipeline first: python run.py")
     weights = pd.read_csv(WEIGHTS_PATH, index_col=0)
-    latest = weights.iloc[-1].to_dict()
+    latest = {k: v for k, v in weights.iloc[-1].to_dict().items() if v}
     return {"month": weights.index[-1], "allocation": latest}
 
 
@@ -38,5 +39,5 @@ def current_signals():
 def backtest_summary():
     if not BACKTEST_PATH.exists():
         raise HTTPException(503, "Run pipeline first: python run.py")
-    summary = pd.read_csv(BACKTEST_PATH, index_col=0)
-    return summary.to_dict()
+    with open(BACKTEST_PATH, encoding="utf-8") as f:
+        return json.load(f)["backtest"]

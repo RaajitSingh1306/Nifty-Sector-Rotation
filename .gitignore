@@ -13,10 +13,13 @@ env/
 .env
 
 # Generated data and outputs
-data/
-outputs/
+*.log
 *.csv
 *.png
+data/*
+outputs/*
+!data/sector_prices.csv
+!outputs/run_summary.json
 
 # OS
 .DS_Store

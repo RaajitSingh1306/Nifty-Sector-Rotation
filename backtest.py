@@ -54,18 +54,21 @@ def run_backtest(prices: pd.DataFrame,
     prices  = prices[sectors]
     weights = weights[sectors]
 
-    # Daily log returns
-    daily_ret = np.log(prices / prices.shift(1)).dropna()
+    # Daily simple returns (log returns cannot be weighted or compounded with 1+r).
+    # ffill short gaps (index-specific holidays) so a gap does not delete the day for every sector.
+    prices    = prices.ffill(limit=5)
+    daily_ret = (prices / prices.shift(1) - 1).dropna()
 
     # Forward-fill monthly weights to daily (1-month lag: weight set at end of
     # month applies from first day of NEXT month)
-    w_daily = weights.shift(1).reindex(daily_ret.index, method="ffill").fillna(0)
+    w_all   = weights.reindex(daily_ret.index.union(weights.index)).ffill().shift(1)
+    w_daily = w_all.reindex(daily_ret.index).fillna(0)
 
     # Normalise weights each day to sum to 1 (handles partial data at start)
     row_sums = w_daily.sum(axis=1).replace(0, np.nan)
     w_daily  = w_daily.div(row_sums, axis=0).fillna(0)
 
-    # Strategy daily return (weighted sum of sector log returns)
+    # Strategy daily return (weighted sum of sector simple returns)
     strat_daily = (w_daily * daily_ret).sum(axis=1)
 
     # Transaction costs — applied on rebalance dates (weight changes)
@@ -80,22 +83,25 @@ def run_backtest(prices: pd.DataFrame,
     # Benchmark
     bench_raw    = fetch_nifty50(str(daily_ret.index[0].date()),
                                  str(daily_ret.index[-1].date()))
-    bench_ret    = np.log(bench_raw / bench_raw.shift(1)).reindex(daily_ret.index).dropna()
+    bench_ret    = (bench_raw / bench_raw.shift(1) - 1).reindex(daily_ret.index).dropna()
     bench_equity = (1 + bench_ret).cumprod()
     bench_equity.name = "Nifty50 B&H"
 
-    # Align
+    # Align. Start both series on the first day the strategy holds a position:
+    # before that it sits in 0% cash (12m momentum warm-up) while the benchmark is invested.
+    first_held   = w_daily.index[w_daily.sum(axis=1) > 0][0]
     common       = strat_equity.index.intersection(bench_equity.index)
-    strat_equity = strat_equity.loc[common]
-    bench_equity = bench_equity.loc[common]
+    common       = common[common >= first_held]
     strat_daily  = strat_daily.loc[common]
     bench_ret    = bench_ret.loc[common]
+    strat_equity = (1 + strat_daily).cumprod().rename("Strategy")
+    bench_equity = (1 + bench_ret).cumprod().rename("Nifty50 B&H")
 
     metrics_strat = _calc_metrics(strat_daily, "Rotation Strategy")
     metrics_bench = _calc_metrics(bench_ret,   "Nifty 50 B&H")
 
     # Monthly turnover (avg % of portfolio replaced each month)
-    monthly_turnover = w_daily.diff().abs().sum(axis=1).resample("ME").sum().mean()
+    monthly_turnover = w_daily.loc[common].diff().abs().sum(axis=1).resample("ME").sum().mean()
 
     return {
         "strat_equity":   strat_equity,

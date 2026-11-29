@@ -1,9 +1,9 @@
 """
 data.py
 -------
-Fetch and cache daily close prices for 10 Nifty sector indices via yfinance.
+Fetch and cache daily close prices for 9 Nifty sector indices via yfinance.
 
-Sectors: Auto, Bank, IT, Pharma, FMCG, Metal, Energy, Realty, Media, MNC
+Sectors: Auto, Bank, IT, Pharma, FMCG, Metal, Energy, Realty, MNC (9; Media dropped, no Yahoo history)
 """
 
 from __future__ import annotations
@@ -27,14 +27,14 @@ log = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 SECTORS: dict[str, str] = {
     "Auto":    "^CNXAUTO",
-    "Bank":    "^CNXBANK",
+    "Bank":    "^NSEBANK",
     "IT":      "^CNXIT",
     "Pharma":  "^CNXPHARMA",
     "FMCG":    "^CNXFMCG",
     "Metal":   "^CNXMETAL",
     "Energy":  "^CNXENERGY",
     "Realty":  "^CNXREALTY",
-    "Media":   "^CNXMEDIA",
+    # Media (^CNXMEDIA) dropped: Yahoo returns 1 row
     "MNC":     "^CNXMNC",
 }
 
@@ -72,7 +72,11 @@ def fetch_sectors(
 
     if cache and CACHE_PATH.exists():
         log.info("Loading cached sector data from %s", CACHE_PATH)
-        return pd.read_csv(CACHE_PATH, index_col="Date", parse_dates=True)
+        cached = pd.read_csv(CACHE_PATH, index_col="Date", parse_dates=True)
+        if (set(SECTORS) <= set(cached.columns)
+                and (cached[list(SECTORS)].notna().sum() >= 1000).all()):
+            return cached[list(SECTORS)]
+        log.warning("Cache incomplete or stale - re-downloading")
 
     log.info("Downloading Nifty sector indices …")
     frames: dict[str, pd.Series] = {}
@@ -93,6 +97,10 @@ def fetch_sectors(
 
     df = pd.concat(frames.values(), axis=1).dropna(how="all")
     df.index.name = "Date"
+    thin = [c for c in df.columns if df[c].notna().sum() < 1000]
+    missing = [n for n in SECTORS if n not in df.columns]
+    if thin or missing:
+        raise RuntimeError("Incomplete download, cache NOT written. thin=%s missing=%s" % (thin, missing))
     df.to_csv(CACHE_PATH)
     log.info("Saved %d rows × %d sectors → %s", df.shape[0], df.shape[1], CACHE_PATH)
     return df

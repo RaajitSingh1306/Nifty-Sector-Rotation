@@ -2,7 +2,7 @@
 strategy.py — Nifty Sector Rotation Strategy
 
 Rules:
-  - Universe  : 10 Nifty sector indices
+  - Universe  : 9 Nifty sector indices
   - Rebalance : Monthly (last trading day of each month)
   - Selection : Top N sectors by composite momentum score
   - Weighting : Equal weight across selected sectors

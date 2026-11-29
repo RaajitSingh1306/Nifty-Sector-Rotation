@@ -1,0 +1,86 @@
+{
+  "run_utc": "2026-11-29T07:03:35+00:00",
+  "command": "run.py",
+  "env": {
+    "python": "3.15.2",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "pandas": "3.1.1",
+    "numpy": "2.5.5",
+    "yfinance": "1.8.0"
+  },
+  "data": {
+    "tickers": {
+      "Auto": "^CNXAUTO",
+      "Bank": "^NSEBANK",
+      "IT": "^CNXIT",
+      "Pharma": "^CNXPHARMA",
+      "FMCG": "^CNXFMCG",
+      "Metal": "^CNXMETAL",
+      "Energy": "^CNXENERGY",
+      "Realty": "^CNXREALTY",
+      "MNC": "^CNXMNC"
+    },
+    "benchmark": "^NSEI (price index, no dividends)",
+    "requested_start": "2014-01-01",
+    "first_price_date": "2014-01-01",
+    "last_price_date": "2026-11-27",
+    "n_days": 3177,
+    "prices_csv_sha256": "7b219a5c835464211c11ad3818216308774118eea43f70a972564676eee11049"
+  },
+  "params": {
+    "top_n": 3,
+    "vol_threshold": 0.45,
+    "momentum_weights": {
+      "mom_1m": 0.1,
+      "mom_3m": 0.25,
+      "mom_6m": 0.4,
+      "mom_12m": 0.25
+    },
+    "momentum_windows_months": {
+      "mom_1m": 1,
+      "mom_3m": 3,
+      "mom_6m": 6,
+      "mom_12m": 12
+    },
+    "transaction_cost_per_side": 0.001,
+    "risk_free_rate": 0.065,
+    "trading_days": 252,
+    "ffill_limit_days": 5,
+    "execution": "signal at last trading day of month, held from next trading day; constant weights between rebalances (daily-rebalanced)",
+    "randomness": "none (deterministic given data)"
+  },
+  "backtest": {
+    "first_day": "2015-02-02",
+    "last_day": "2026-11-26",
+    "n_days": 2908,
+    "last_signal_date": "2026-10-31",
+    "strategy": {
+      "label": "Rotation Strategy",
+      "CAGR": 11.5,
+      "Sharpe": 0.33,
+      "Sortino": 0.4,
+      "Max_DD": -45.11,
+      "Calmar": 0.25,
+      "Win_Rate_Mth": 59.2,
+      "Total_Return": 251.0
+    },
+    "benchmark": {
+      "label": "Nifty 50 B&H",
+      "CAGR": 9.8,
+      "Sharpe": 0.26,
+      "Sortino": 0.32,
+      "Max_DD": -38.44,
+      "Calmar": 0.25,
+      "Win_Rate_Mth": 58.5,
+      "Total_Return": 194.2
+    },
+    "monthly_turnover_two_way": 0.5399,
+    "monthly_turnover_one_way": 0.27
+  },
+  "vol_gate": {
+    "sector_months": 1278,
+    "vol_nan": 25,
+    "vol_above_threshold": 28,
+    "above_threshold_and_in_top_n": 5
+  }
+}

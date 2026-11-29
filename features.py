@@ -65,6 +65,10 @@ def build_monthly_signals(prices: pd.DataFrame) -> pd.DataFrame:
       date | sector | mom_1m | mom_3m | mom_6m | mom_12m | composite | vol_21d | rank
     """
     monthly = prices.resample("ME").last()
+    # Drop the final month if it is unfinished (data ends before that month's last business day)
+    last_day = prices.index[-1]
+    if last_day < last_day + pd.offsets.BMonthEnd(0):
+        monthly = monthly.iloc[:-1]
     sectors = monthly.columns.tolist()
 
     # Monthly log returns at each horizon
