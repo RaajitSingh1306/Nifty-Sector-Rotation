@@ -6,7 +6,7 @@
 [![Risk Filter](https://img.shields.io/badge/Risk%20Gate-21d%20Vol%20%E2%89%A4%2045%25-orange)](#6-step-by-step-pipeline)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](#16-license--disclaimer)
 
-An institutional quantitative sector rotation strategy operating on Indian equity markets. Every month, **9 Nifty sector indices** are evaluated across multiple lookback windows and cross-sectionally ranked by a composite momentum score. The top 3 qualifying sectors are allocated at equal weight (33.3% each) subject to a 21-day realized volatility risk gate. A walk-forward backtest measures strategy performance against the broad market Nifty 50 buy-and-hold benchmark under realistic friction (next-trading-day execution and 0.1% per-side transaction costs), served from saved files via a **FastAPI REST service**.
+An institutional quantitative sector rotation strategy operating on Indian equity markets. Every month, **9 Nifty sector indices** are evaluated across multiple lookback windows and cross-sectionally ranked by a composite momentum score. The top 3 qualifying sectors are allocated at equal weight (33.3% each) subject to a 21-day realized volatility risk gate. A fixed-rule historical backtest measures strategy performance against the broad market Nifty 50 buy-and-hold benchmark under realistic friction (signal at month-end close, earning returns from the next session, and 0.1% per-side transaction costs), served from saved files via a **FastAPI REST service**.
 
 ---
 
@@ -38,8 +38,8 @@ Operating on daily historical and live sector data from Yahoo Finance, this pipe
 - **Ingests 9 Nifty Sector Indices**: Auto, Bank, Energy, FMCG, IT, Metal, Pharma, Realty, and MNC indices (Nifty Media dropped: Yahoo returns 1 row).
 - **Computes Multi-Horizon Cross-Sectional Momentum**: Measures 1-month, 3-month, 6-month, and 12-month log returns and ranks them cross-sectionally between `0.0` (weakest) and `1.0` (strongest).
 - **Applies Volatility Risk Management**: Calculates 21-day annualized realized volatility; disqualifies any sector exhibiting $\sigma_{\text{realized}} > 45\%$ before portfolio inclusion.
-- **Executes Realistic Walk-Forward Backtest**: Simulates monthly signals against Nifty 50 buy-and-hold with:
-  - Next-trading-day execution (weights from the last trading day of month $T$ are held from the next trading day; weights are held constant between signals, i.e. daily-rebalanced).
+- **Executes Fixed-Rule Historical Backtest**: Simulates monthly signals against Nifty 50 buy-and-hold with:
+  - Signal at month-end close, earning returns from the next session (weights from the last trading day of month $T$ are held from the next trading day; weights are held constant between signals, i.e. daily-rebalanced).
   - 0.1% one-way transaction friction per rebalanced weight delta.
 - **Serves Live Signals via REST API**: Exposes current portfolio allocations and historical performance via FastAPI endpoints.
 
@@ -86,11 +86,11 @@ Operating on daily historical and live sector data from Yahoo Finance, this pipe
                                     │
                                     ▼
 ┌────────────────────────────────────────────────────────────────────────┐
-│                     WALK-FORWARD BACKTEST ENGINE                       │
+│                     HISTORICAL BACKTEST ENGINE                         │
 │                              (backtest.py)                             │
 │                                                                        │
-│   - Vectorized walk-forward execution vs Nifty 50 Buy & Hold           │
-│   - Next-Trading-Day Execution (no lookahead)                          │
+│   - Vectorized fixed-rule backtest vs Nifty 50 Buy & Hold              │
+│   - Signal at Month-End Close (no lookahead)                           │
 │   - 0.1% One-Way Transaction Friction on Portfolio Deltas              │
 └───────────────────────────────────┬────────────────────────────────────┘
                                     │
@@ -159,7 +159,7 @@ Operating on daily historical and live sector data from Yahoo Finance, this pipe
    $$\sigma_{21\text{d}} = \text{std}(r_{1\text{d}}) \times \sqrt{252}$$
    Disqualify any sector with $\sigma_{21\text{d}} > 45\%$.
 6. **Portfolio Selection & Weight Assignment**: Sort qualifying sectors by composite score; allocate equal 33.33% weights to the top 3 candidates.
-7. **Walk-Forward Backtesting**: `backtest.py` executes each signal on the next trading day, holds weights constant between signals, and applies 0.1% per side on weight changes, against the Nifty 50 benchmark.
+7. **Fixed-Rule Historical Backtesting**: `backtest.py` applies each month-end signal from the next trading day, holds weights constant between signals, and applies 0.1% per side on weight changes, against the Nifty 50 benchmark.
 8. **Export & Serving**: Write `outputs/run_summary.json` (every reported number), `data/backtest_equity.csv` and charts in `outputs/`; the FastAPI server (`api.py`) reads `outputs/run_summary.json`.
 
 ---
@@ -207,7 +207,7 @@ Nifty Sector Rotation/
 ├── data.py             # Data fetching module with disk caching
 ├── features.py         # Momentum feature engineering & cross-sectional ranking
 ├── strategy.py         # Portfolio construction, vol filters, and weight generation
-├── backtest.py         # Vectorized walk-forward backtesting engine
+├── backtest.py         # Vectorized fixed-rule historical backtesting engine
 ├── run.py              # Master pipeline CLI orchestrator
 ├── api.py              # FastAPI service exposing signals & backtest summaries
 ├── requirements.txt    # Python dependencies (yfinance, pandas, numpy, matplotlib, fastapi, uvicorn)
@@ -232,7 +232,7 @@ Nifty Sector Rotation/
 
 ```bash
 git clone https://github.com/RaajitSingh1306/Nifty-Sector-Rotation.git
-cd "Nifty Sector Rotation"
+cd Nifty-Sector-Rotation
 
 # Create virtual environment
 python -m venv venv
@@ -295,9 +295,9 @@ uvicorn api:app --reload --port 8000
 
 ## 13. Connected Portfolio Projects
 
-- **[Nifty Time Series](https://github.com/RaajitSingh1306/Nifty-Time-Series)**: Econometric baseline proving individual daily index returns are unpredictable, justifying relative momentum.
-- **[Finance KPI](https://github.com/RaajitSingh1306/Finance_Kpi)**: Foundational single-asset KPI computation engine.
-- **[Volatility Intelligence Platform](https://github.com/RaajitSingh1306/volatility-intelligence-platform)**: Regimes classified by VIP can be plugged directly into this strategy to dynamically throttle equity exposure between 100%, 50%, and cash.
+- [Nifty Time Series](https://github.com/RaajitSingh1306/Nifty-Time-Series)
+- [Finance KPI](https://github.com/RaajitSingh1306/Finance_Kpi)
+- [Volatility Intelligence Platform](https://github.com/RaajitSingh1306/volatility-intelligence-platform)
 
 ---
 
@@ -311,7 +311,6 @@ uvicorn api:app --reload --port 8000
 - **Single period, single parameter set**: no walk-forward re-estimation and no statistical test of the 1.7 pt CAGR gap; the strategy's drawdown is deeper than the benchmark's.
 - **Price indices only**: sector and benchmark series exclude dividends; ETF tracking error, impact cost and slippage are not modelled.
 - **Benchmark end date**: yfinance's `end` is exclusive, so the last price day (2026-11-27) is dropped from the backtest.
-- **Volatility gate passes missing vol**: 25 of 1,278 sector-months have no 21d vol (price gaps) and are never filtered.
 - **Unfinished final month**: dropped by `features.py`; the signal shown is the last completed month-end (2026-10-31) until November closes.
 - **Two entry points**: `python run.py` is the source of truth; `python backtest.py` re-runs the backtest on its own and writes `data/backtest_summary.csv`, which nothing reads.
 

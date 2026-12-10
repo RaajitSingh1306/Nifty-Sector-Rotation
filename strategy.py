@@ -41,7 +41,7 @@ def generate_signals(signals_df: pd.DataFrame,
     for date, grp in signals_df.groupby("date"):
         # Apply vol filter
         if vol_threshold and "vol_21d" in grp.columns:
-            grp = grp[grp["vol_21d"].isna() | (grp["vol_21d"] <= vol_threshold)]
+            grp = grp[grp["vol_21d"].notna() & (grp["vol_21d"] <= vol_threshold)]
 
         # Rank and select
         top = grp.nsmallest(top_n, "rank")["sector"].tolist()
@@ -67,8 +67,8 @@ def get_current_allocation(signals_df: pd.DataFrame,
     latest      = signals_df[signals_df["date"] == latest_date].copy()
 
     if vol_threshold and "vol_21d" in latest.columns:
-        excluded = latest[latest["vol_21d"] > vol_threshold]["sector"].tolist()
-        latest   = latest[latest["vol_21d"].isna() | (latest["vol_21d"] <= vol_threshold)]
+        excluded = latest[latest["vol_21d"].isna() | (latest["vol_21d"] > vol_threshold)]["sector"].tolist()
+        latest   = latest[latest["vol_21d"].notna() & (latest["vol_21d"] <= vol_threshold)]
     else:
         excluded = []
 

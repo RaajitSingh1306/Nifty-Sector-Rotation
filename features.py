@@ -44,7 +44,8 @@ def rank_cross_sectional(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def realised_vol(prices: pd.DataFrame, window: int = 21) -> pd.DataFrame:
-    log_ret = np.log(prices / prices.shift(1))
+    filled = prices.ffill(limit=5)
+    log_ret = np.log(filled / filled.shift(1))
     return log_ret.rolling(window).std() * np.sqrt(252)
 
 

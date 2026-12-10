@@ -7,7 +7,7 @@ Steps:
   1. Fetch 9 Nifty sector indices (cached after first run)
   2. Compute momentum features and monthly signals
   3. Generate rotation weights
-  4. Run walk-forward backtest vs Nifty 50 B&H
+  4. Run fixed-rule historical backtest vs Nifty 50 B&H
   5. Print current allocation and metrics, save plots and CSVs
 
 Usage:
@@ -73,7 +73,7 @@ def main() -> None:
     print_allocation(alloc)
 
     # Step 4 — Backtest
-    log.info("[4/4] Running walk-forward backtest …")
+    log.info("[4/4] Running fixed-rule historical backtest …")
     from backtest import run_backtest, print_metrics, plot_results, plot_sector_weights
     results = run_backtest(prices, weights)
     print_metrics(results)

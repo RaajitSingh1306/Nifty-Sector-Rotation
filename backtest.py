@@ -1,5 +1,5 @@
 """
-backtest.py — Walk-forward backtest for Nifty Sector Rotation strategy
+backtest.py — Fixed-rule historical backtest for Nifty Sector Rotation strategy
 
 Method:
   - Monthly rebalance using end-of-month weights (1-month lag for realism)
