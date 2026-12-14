@@ -2,9 +2,9 @@
 run.py — Master pipeline entry point for Nifty Sector Rotation.
 
 Usage:
-    python run.py              # run offline backtest from cached sector_prices.csv, write outputs & update ReadMe.md
+    python run.py              # run offline backtest from cached sector_prices.csv, write outputs & update README.md
     python run.py --no-cache   # force fresh Yahoo Finance download
-    python run.py --check      # fast offline check: verify outputs/run_summary.json & ReadMe.md sync
+    python run.py --check      # fast offline check: verify outputs/run_summary.json & README.md sync
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ END_MARK = "<!-- RESULTS:END -->"
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Nifty Sector Rotation — full pipeline")
     parser.add_argument("--no-cache", action="store_true", help="Force re-download of sector + ^NSEI prices.")
-    parser.add_argument("--check", action="store_true", help="Verify ReadMe.md matches saved outputs/run_summary.json.")
+    parser.add_argument("--check", action="store_true", help="Verify README.md matches saved outputs/run_summary.json.")
     return parser.parse_args(argv)
 
 
@@ -93,10 +93,10 @@ def render_results_block(summary: dict) -> str:
 
 
 def sync_readme(summary: dict, check_only: bool = False) -> int:
-    readme_path = ROOT / "ReadMe.md"
+    readme_path = ROOT / "README.md"
     raw = readme_path.read_text(encoding="utf-8")
     if START_MARK not in raw or END_MARK not in raw:
-        print("FAIL: ReadMe.md missing RESULTS markers.")
+        print("FAIL: README.md missing RESULTS markers.")
         return 1
     block = render_results_block(summary)
     head, rest = raw.split(START_MARK, 1)
@@ -104,9 +104,9 @@ def sync_readme(summary: dict, check_only: bool = False) -> int:
     expected = head + START_MARK + "\n" + block + END_MARK + tail
     if check_only:
         if raw != expected:
-            print("FAIL: ReadMe.md out of sync with outputs/run_summary.json. Run `python run.py`.")
+            print("FAIL: README.md out of sync with outputs/run_summary.json. Run `python run.py`.")
             return 1
-        print("PASS: Nifty Sector Rotation ReadMe.md matches outputs/run_summary.json.")
+        print("PASS: Nifty Sector Rotation README.md matches outputs/run_summary.json.")
         return 0
     readme_path.write_text(expected, encoding="utf-8", newline="\n")
     return 0
@@ -220,7 +220,7 @@ def main(argv: list[str] | None = None) -> None:
     }
     summary_path.write_text(json.dumps(summary, indent=2, default=str) + "\n", encoding="utf-8", newline="\n")
     sync_readme(summary, check_only=False)
-    log.info("Saved outputs/run_summary.json and synced ReadMe.md")
+    log.info("Saved outputs/run_summary.json and synced README.md")
 
 
 if __name__ == "__main__":

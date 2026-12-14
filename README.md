@@ -2,9 +2,9 @@
 
 [![FastAPI Serving](https://img.shields.io/badge/FastAPI-REST%20API-009688)](#11-api-reference)
 [![Momentum Strategy](https://img.shields.io/badge/Strategy-Composite%20Momentum%20(1%2F3%2F6%2F12m)-blue)](#6-step-by-step-pipeline)
-[![Backtest](https://img.shields.io/badge/Backtest-Out--of--Sample%20Verified-emerald)](#8-results--evaluation)
+[![Backtest](https://img.shields.io/badge/Backtest-Fixed--Rule%20Historical-emerald)](#8-results--evaluation)
 [![Risk Filter](https://img.shields.io/badge/Risk%20Gate-21d%20Vol%20%E2%89%A4%2045%25-orange)](#6-step-by-step-pipeline)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](#16-license--disclaimer)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](#15-license--disclaimer)
 
 An institutional quantitative sector rotation strategy operating on Indian equity markets. Every month, **9 Nifty sector indices** are evaluated across multiple lookback windows and cross-sectionally ranked by a composite momentum score. The top 3 qualifying sectors are allocated at equal weight (33.3% each) subject to a 21-day realized volatility risk gate. A fixed-rule historical backtest measures strategy performance against the broad market Nifty 50 buy-and-hold benchmark under realistic friction (signal at month-end close, earning returns from the next session, and 0.1% per-side transaction costs), served from saved files via a **FastAPI REST service**.
 
@@ -23,11 +23,10 @@ An institutional quantitative sector rotation strategy operating on Indian equit
 - [9. Project Structure](#9-project-structure)
 - [10. Getting Started](#10-getting-started)
 - [11. API Reference](#11-api-reference)
-- [12. Deployment](#12-deployment)
-- [13. Connected Portfolio Projects](#13-connected-portfolio-projects)
-- [14. Limitations & Known Issues](#14-limitations--known-issues)
-- [15. Roadmap / Future Expansion](#15-roadmap--future-expansion)
-- [16. License & Disclaimer](#16-license--disclaimer)
+- [12. Connected Portfolio Projects](#12-connected-portfolio-projects)
+- [13. Limitations & Known Issues](#13-limitations--known-issues)
+- [14. Roadmap / Future Expansion](#14-roadmap--future-expansion)
+- [15. License & Disclaimer](#15-license--disclaimer)
 
 ---
 
@@ -117,7 +116,6 @@ Operating on daily historical and live sector data from Yahoo Finance, this pipe
 | **yfinance** | `>=0.2.38` (tested 1.8.0) | Market data ingestion | 9 NSE sector indices (Media unavailable) + `^NSEI` benchmark |
 | **pandas** | `>=2.2.0` (tested 3.1.1; the `ME` alias needs 2.2) | Time series & tabular analysis | Vectorized rolling window returns and rebalance schedules |
 | **numpy** | `>=1.24.0` (tested 2.5.5) | Numerical array operations | Vectorized return compounding and backtest simulations |
-| **scipy** | not used | n/a | Ranking uses `DataFrame.rank(pct=True)`; scipy is not imported anywhere |
 | **FastAPI** | `>=0.111.0` | REST API service | Lightweight asynchronous endpoints delivering monthly rotation weights |
 | **uvicorn** | `>=0.29.0` | ASGI web server | Production ASGI server powering FastAPI |
 | **matplotlib** | `>=3.7.0` | Performance visualization | Multi-panel equity curves, drawdowns, and stacked allocation history |
@@ -138,7 +136,7 @@ Operating on daily historical and live sector data from Yahoo Finance, this pipe
   - `^CNXREALTY` (Nifty Realty)
   - `^CNXMNC` (Nifty MNC)
   - `^NSEI` (Nifty 50 Benchmark)
-- **Time Horizon**: prices 2014-01-01 to 2026-11-27 (3,177 daily rows); backtest 2015-02-02 to 2026-11-26 (2,908 days, ~11.5 years; the first 12 months are the momentum warm-up).
+- **Time Horizon**: prices 2014-01-01 to 2026-11-27 (3,177 daily rows); backtest 2015-02-02 to 2026-11-27 (2,909 days, 11.82 calendar years; the first 12 months are the momentum warm-up).
 - **Format**: Daily close prices (no OHLCV) in a local CSV cache (`data/sector_prices.csv`).
 - **Preprocessing Applied**:
   - Price-index closes: no dividends (`auto_adjust` has no effect on indices); the `^NSEI` benchmark is also a price index.
@@ -214,24 +212,29 @@ Operating on daily historical and live sector data from Yahoo Finance, this pipe
 
 ```text
 Nifty Sector Rotation/
-├── data.py             # Data fetching module with disk caching
-├── features.py         # Momentum feature engineering & cross-sectional ranking
-├── strategy.py         # Portfolio construction, vol filters, and weight generation
-├── backtest.py         # Vectorized fixed-rule historical backtesting engine
-├── run.py              # Master pipeline CLI orchestrator
-├── api.py              # FastAPI service exposing signals & backtest summaries
-├── requirements.txt    # Python dependencies (yfinance, pandas, numpy, matplotlib, fastapi, uvicorn)
-├── ReadMe.md           # Project documentation
-├── data/               # Cached price data and generated CSV files
-│   ├── sector_prices.csv
-│   ├── monthly_weights.csv
-│   ├── monthly_signals.csv
-│   ├── backtest_equity.csv
-│   └── backtest_summary.csv   # only written by python backtest.py; api.py no longer reads it
-└── outputs/            # Diagnostic plots
-    ├── backtest.png         # equity, drawdown, rolling Sharpe
-    ├── run_summary.json     # every README number comes from here
-    └── sector_weights.png
+├── .github/workflows/
+│   └── ci.yml                 # GitHub Actions CI (run.py --check & pytest)
+├── data/
+│   ├── sector_prices.csv      # tracked: cached 9 sectors + ^NSEI closes
+│   ├── monthly_weights.csv    # tracked: historical monthly target weights
+│   ├── monthly_signals.csv    # generated by run.py (untracked)
+│   └── backtest_equity.csv    # generated by run.py (untracked)
+├── outputs/
+│   ├── run_summary.json       # tracked: source of truth for README & API
+│   ├── backtest.png           # generated by run.py (untracked)
+│   └── sector_weights.png     # generated by run.py (untracked)
+├── tests/
+│   └── test_rotation.py       # Offline unit & README sync tests
+├── api.py                     # FastAPI service exposing signals & backtest summaries
+├── backtest.py                # Vectorized fixed-rule historical backtesting engine
+├── data.py                    # Data fetching module with disk caching
+├── features.py                # Momentum feature engineering & cross-sectional ranking
+├── strategy.py                # Portfolio construction, vol filters, and weight generation
+├── run.py                     # Master pipeline CLI orchestrator
+├── fresh_clone_test.sh        # Clean-clone verification script
+├── requirements.txt           # Python dependencies
+├── LICENSE                    # MIT License
+└── README.md                  # Project documentation
 ```
 
 ---
@@ -271,7 +274,16 @@ python run.py
 python run.py --no-cache
 ```
 
-### Step 3: Start FastAPI Server
+### Step 3: Verify & Test
+
+Run the fast offline README-sync check and the test suite (both run in GitHub Actions CI):
+
+```bash
+python run.py --check
+python -m pytest -q
+```
+
+### Step 4: Start FastAPI Server
 
 Launch the REST service:
 
@@ -292,18 +304,11 @@ uvicorn api:app --reload --port 8000
 |---|---|---|---|
 | `GET` | `/` | Health check & service info | `{"status": "ok", "service": "nifty-sector-rotation"}` |
 | `GET` | `/signals/current` | Last completed month-end allocation (non-zero weights; key order may vary) | `{"month": "2026-10-31", "allocation": {"Pharma": 0.333333, "IT": 0.333333, "Bank": 0.333333}}` |
-| `GET` | `/backtest/summary` | The `backtest` section of `outputs/run_summary.json` (metrics in percent) | `{"first_day": "2015-02-02", "last_day": "2026-11-26", "strategy": {"CAGR": 11.5, "Sharpe": 0.33, ...}, "benchmark": {"CAGR": 9.8, "Sharpe": 0.26, ...}, ...}` |
+| `GET` | `/backtest/summary` | The `backtest` section of `outputs/run_summary.json` (metrics in percent) | `{"first_day": "2015-02-02", "last_day": "2026-11-27", "n_days": 2909, "strategy": {"CAGR": 11.12, "Sharpe": 0.33, ...}, "benchmark": {"CAGR": 9.45, "Sharpe": 0.25, ...}, ...}` |
 
 ---
 
-## 12. Deployment
-
-- **Containerization (Docker)** (not implemented): idea to package with Docker for automated monthly cron execution.
-- **Webhook Integration** (not implemented): idea to pair with an AWS Lambda or webhook for monthly Telegram / Slack notifications.
-
----
-
-## 13. Connected Portfolio Projects
+## 12. Connected Portfolio Projects
 
 - [Nifty Time Series](https://github.com/RaajitSingh1306/Nifty-Time-Series)
 - [Finance KPI](https://github.com/RaajitSingh1306/Finance_Kpi)
@@ -311,22 +316,21 @@ uvicorn api:app --reload --port 8000
 
 ---
 
-## 14. Limitations & Known Issues
+## 13. Limitations & Known Issues
 
 - **Equal Allocation Assumption**: Selected top 3 sectors receive an equal 33.33% portfolio weight, ignoring risk-parity or inverse-volatility weighting across sectors with diverse risk profiles (e.g. Metal vs FMCG).
 - **Fixed Monthly Rebalancing**: Allocations adjust only on the final trading day of each month; sharp mid-month macro shocks cannot trigger emergency rebalancing.
 - **Execution at Close**: Backtest assumes execution at market close, omitting intraday bid-ask spread friction and cash drag.
 - **Heuristic Momentum Weights**: Lookback weights (10% 1M, 25% 3M, 40% 6M, 25% 12M) are heuristic: not tuned, not tested out-of-sample, and sensitivity to top-N, weights and the vol threshold has not been run.
 - **Daily-rebalanced weights**: the backtest holds target weights constant every day (no drift); costs are charged only when the monthly targets change.
-- **Single period, single parameter set**: no walk-forward re-estimation and no statistical test of the 1.7 pt CAGR gap; the strategy's drawdown is deeper than the benchmark's.
+- **Single period, single parameter set**: no walk-forward re-estimation and no statistical test of the 1.67 pt CAGR gap; the strategy's drawdown is deeper than the benchmark's.
 - **Price indices only**: sector and benchmark series exclude dividends; ETF tracking error, impact cost and slippage are not modelled.
-- **Benchmark end date**: yfinance's `end` is exclusive, so the last price day (2026-11-27) is dropped from the backtest.
 - **Unfinished final month**: dropped by `features.py`; the signal shown is the last completed month-end (2026-10-31) until November closes.
 - **Two entry points**: `python run.py` is the source of truth; `python backtest.py` re-runs the backtest on its own and writes `data/backtest_summary.csv`, which nothing reads.
 
 ---
 
-## 15. Roadmap / Future Expansion
+## 14. Roadmap / Future Expansion
 
 - [ ] **Risk-Parity Weighting**: Add inverse-volatility and hierarchical risk parity (HRP) allocation options across selected sectors.
 - [ ] **VIP Regime Integration**: Directly connect to VIP's `/current` regime endpoint to scale gross exposure down during high-volatility regimes.
@@ -335,10 +339,10 @@ uvicorn api:app --reload --port 8000
 
 ---
 
-## 16. License & Disclaimer
+## 15. License & Disclaimer
 
 ### License
-This project is licensed under the [MIT License](https://opensource.org/licenses/MIT).
+This project is licensed under the [MIT License](LICENSE).
 
 ### Disclaimer
 This software is intended strictly for quantitative research, backtesting education, and portfolio analytics. It does not constitute investment advice.
