@@ -1,171 +1,156 @@
 """
-backtest.py — Fixed-rule historical backtest for Nifty Sector Rotation strategy
-
-Method:
-  - Monthly rebalance using end-of-month weights (1-month lag for realism)
-  - Daily returns interpolated between rebalance dates
-  - Benchmark: Nifty 50 (^NSEI) buy-and-hold
-  - Transaction cost: 0.1% per rebalance per position change
-
-Metrics reported:
-  CAGR, Sharpe, Sortino, Max Drawdown, Calmar,
-  Win Rate (monthly), Avg holding period, Turnover
+backtest.py — Fixed-rule historical backtest for Nifty Sector Rotation strategy.
+Uses Finance_KPI-compatible calendar CAGR, full-sample downside Sortino, and
+compounded monthly win rate, with offline cached ^NSEI benchmark support.
 """
 
-import numpy as np
-import pandas as pd
+import math
+import os
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import matplotlib.patches as mpatches
-import os
-import yfinance as yf
+import numpy as np
+import pandas as pd
 
 os.makedirs("outputs", exist_ok=True)
 
-TRANSACTION_COST = 0.001   # 0.1% one-way per position
-RISK_FREE_RATE   = 0.065   # annualised
-TRADING_DAYS     = 252
+TRANSACTION_COST = 0.001  # 0.1% one-way per position change
+RISK_FREE_RATE = 0.065    # annualised INR 10Y G-Sec proxy
+TRADING_DAYS = 252
 
 
-# ── Benchmark ─────────────────────────────────────────────────────────────────
-
-def fetch_nifty50(start: str, end: str) -> pd.Series:
-    raw = yf.download("^NSEI", start=start, end=end,
-                      auto_adjust=True, progress=False)
-    if isinstance(raw.columns, pd.MultiIndex):
-        raw.columns = raw.columns.get_level_values(0)
-    return raw["Close"].rename("Nifty50")
+def fetch_nifty50(start: str, end: str, cache: bool = True) -> pd.Series:
+    from data import fetch_benchmark
+    return fetch_benchmark(start=start, end=end, cache=cache)
 
 
-# ── Core backtest ──────────────────────────────────────────────────────────────
+def sortino_ratio_ref(
+    returns: pd.Series,
+    rf: float = RISK_FREE_RATE,
+    trading_days: int = TRADING_DAYS,
+) -> float:
+    """Finance_KPI reference Sortino: full-sample downside semi-deviation below daily rf."""
+    clean = pd.Series(returns, dtype=float).replace([np.inf, -np.inf], np.nan).dropna()
+    if clean.empty:
+        return 0.0
+    excess = clean - (rf / trading_days)
+    downside_sq = np.minimum(excess.to_numpy(dtype=float), 0.0) ** 2
+    downside_std = float(np.sqrt(downside_sq.mean()) * np.sqrt(trading_days))
+    if downside_std <= 0.0 or math.isnan(downside_std):
+        return 0.0
+    return float((excess.mean() * trading_days) / downside_std)
 
-def run_backtest(prices: pd.DataFrame,
-                 weights: pd.DataFrame,
-                 transaction_cost: float = TRANSACTION_COST) -> dict:
-    """
-    prices  : daily close, wide format (index=Date, cols=sectors)
-    weights : monthly end-of-month weights (index=month-end date, cols=sectors)
 
-    Returns dict with equity series, metrics, and trade log.
-    """
-    # Align sectors
+def _calc_metrics(returns: pd.Series, label: str) -> dict:
+    returns = pd.Series(returns, dtype=float).dropna()
+    if returns.empty:
+        raise ValueError(f"Empty returns series for {label!r}")
+
+    total = float((1.0 + returns).prod() - 1.0)
+    elapsed_days = (returns.index[-1] - returns.index[0]).days
+    years = elapsed_days / 365.25 if elapsed_days > 0 else (len(returns) / TRADING_DAYS)
+    cagr = float((1.0 + total) ** (1.0 / years) - 1.0) if years > 0 else 0.0
+
+    daily_rf = RISK_FREE_RATE / TRADING_DAYS
+    excess = returns - daily_rf
+    ret_std = float(excess.std(ddof=1)) if len(excess) > 1 else 0.0
+    sharpe = float((excess.mean() / ret_std) * np.sqrt(TRADING_DAYS)) if ret_std > 0 else 0.0
+
+    sortino = sortino_ratio_ref(returns, rf=RISK_FREE_RATE, trading_days=TRADING_DAYS)
+
+    equity = (1.0 + returns).cumprod()
+    drawdown = (equity - equity.cummax()) / equity.cummax()
+    max_dd = float(drawdown.min())
+    calmar = float(cagr / abs(max_dd)) if max_dd != 0 else 0.0
+
+    # Compounded monthly simple returns (not arithmetic sum)
+    monthly = (1.0 + returns).resample("ME").prod() - 1.0
+    win_rate = float((monthly > 0).mean()) if len(monthly) > 0 else 0.0
+
+    return {
+        "label": label,
+        "CAGR": round(cagr * 100, 2),
+        "Sharpe": round(sharpe, 2),
+        "Sortino": round(sortino, 2),
+        "Max_DD": round(max_dd * 100, 2),
+        "Calmar": round(calmar, 2),
+        "Win_Rate_Mth": round(win_rate * 100, 1),
+        "Total_Return": round(total * 100, 1),
+        "Years": round(years, 2),
+    }
+
+
+def run_backtest(
+    prices: pd.DataFrame,
+    weights: pd.DataFrame,
+    bench_prices: pd.Series | None = None,
+    transaction_cost: float = TRANSACTION_COST,
+) -> dict:
     sectors = [c for c in weights.columns if c in prices.columns]
-    prices  = prices[sectors]
+    prices = prices[sectors]
     weights = weights[sectors]
 
-    # Daily simple returns (log returns cannot be weighted or compounded with 1+r).
-    # ffill short gaps (index-specific holidays) so a gap does not delete the day for every sector.
-    prices    = prices.ffill(limit=5)
-    daily_ret = (prices / prices.shift(1) - 1).dropna()
+    prices = prices.ffill(limit=5)
+    daily_ret = (prices / prices.shift(1) - 1.0).dropna()
 
-    # Forward-fill monthly weights to daily (1-month lag: weight set at end of
-    # month applies from first day of NEXT month)
-    w_all   = weights.reindex(daily_ret.index.union(weights.index)).ffill().shift(1)
-    w_daily = w_all.reindex(daily_ret.index).fillna(0)
+    w_all = weights.reindex(daily_ret.index.union(weights.index)).ffill().shift(1)
+    w_daily = w_all.reindex(daily_ret.index).fillna(0.0)
 
-    # Normalise weights each day to sum to 1 (handles partial data at start)
     row_sums = w_daily.sum(axis=1).replace(0, np.nan)
-    w_daily  = w_daily.div(row_sums, axis=0).fillna(0)
+    w_daily = w_daily.div(row_sums, axis=0).fillna(0.0)
 
-    # Strategy daily return (weighted sum of sector simple returns)
     strat_daily = (w_daily * daily_ret).sum(axis=1)
-
-    # Transaction costs — applied on rebalance dates (weight changes)
-    w_change   = w_daily.diff().abs().sum(axis=1)
+    w_change = w_daily.diff().abs().sum(axis=1)
     cost_daily = w_change * transaction_cost
     strat_daily = strat_daily - cost_daily
 
-    # Equity curves
-    strat_equity = (1 + strat_daily).cumprod()
-    strat_equity.name = "Strategy"
+    strat_equity = (1.0 + strat_daily).cumprod().rename("Strategy")
 
-    # Benchmark
-    bench_raw    = fetch_nifty50(str(daily_ret.index[0].date()),
-                                 str(daily_ret.index[-1].date()))
-    bench_ret    = (bench_raw / bench_raw.shift(1) - 1).reindex(daily_ret.index).dropna()
-    bench_equity = (1 + bench_ret).cumprod()
-    bench_equity.name = "Nifty50 B&H"
+    if bench_prices is None:
+        bench_raw = fetch_nifty50(str(prices.index[0].date()), str(prices.index[-1].date()), cache=True)
+    else:
+        bench_raw = bench_prices.copy()
+    bench_ret = (bench_raw / bench_raw.shift(1) - 1.0).reindex(daily_ret.index).dropna()
+    bench_equity = (1.0 + bench_ret).cumprod().rename("Nifty50 B&H")
 
-    # Align. Start both series on the first day the strategy holds a position:
-    # before that it sits in 0% cash (12m momentum warm-up) while the benchmark is invested.
-    first_held   = w_daily.index[w_daily.sum(axis=1) > 0][0]
-    common       = strat_equity.index.intersection(bench_equity.index)
-    common       = common[common >= first_held]
-    strat_daily  = strat_daily.loc[common]
-    bench_ret    = bench_ret.loc[common]
-    strat_equity = (1 + strat_daily).cumprod().rename("Strategy")
-    bench_equity = (1 + bench_ret).cumprod().rename("Nifty50 B&H")
+    held_mask = w_daily.sum(axis=1) > 0
+    if not held_mask.any():
+        raise ValueError("Strategy never holds any non-zero sector weight.")
+    first_held = w_daily.index[held_mask][0]
+    common = strat_equity.index.intersection(bench_equity.index)
+    common = common[common >= first_held]
+    strat_daily = strat_daily.loc[common]
+    bench_ret = bench_ret.loc[common]
+    strat_equity = (1.0 + strat_daily).cumprod().rename("Strategy")
+    bench_equity = (1.0 + bench_ret).cumprod().rename("Nifty50 B&H")
 
     metrics_strat = _calc_metrics(strat_daily, "Rotation Strategy")
-    metrics_bench = _calc_metrics(bench_ret,   "Nifty 50 B&H")
+    metrics_bench = _calc_metrics(bench_ret, "Nifty 50 B&H")
 
-    # Monthly turnover (avg % of portfolio replaced each month)
-    monthly_turnover = w_daily.loc[common].diff().abs().sum(axis=1).resample("ME").sum().mean()
+    monthly_turnover = float(w_daily.loc[common].diff().abs().sum(axis=1).resample("ME").sum().mean())
 
     return {
-        "strat_equity":   strat_equity,
-        "bench_equity":   bench_equity,
-        "strat_daily":    strat_daily,
-        "bench_daily":    bench_ret,
-        "weights_daily":  w_daily,
-        "metrics_strat":  metrics_strat,
-        "metrics_bench":  metrics_bench,
+        "strat_equity": strat_equity,
+        "bench_equity": bench_equity,
+        "strat_daily": strat_daily,
+        "bench_daily": bench_ret,
+        "weights_daily": w_daily,
+        "metrics_strat": metrics_strat,
+        "metrics_bench": metrics_bench,
         "monthly_turnover": round(monthly_turnover, 4),
     }
 
 
-
-def _calc_metrics(returns: pd.Series, label: str) -> dict:
-    returns = returns.dropna()
-    total   = (1 + returns).prod() - 1
-    years   = len(returns) / TRADING_DAYS
-    cagr    = (1 + total) ** (1 / years) - 1
-
-    daily_rf = RISK_FREE_RATE / TRADING_DAYS
-    excess   = returns - daily_rf
-    sharpe   = excess.mean() / returns.std() * np.sqrt(TRADING_DAYS) if returns.std() > 0 else 0
-
-    downside = returns[returns < daily_rf]
-    sortino  = excess.mean() / downside.std() * np.sqrt(TRADING_DAYS) if len(downside) > 0 else 0
-
-    equity   = (1 + returns).cumprod()
-    drawdown = (equity - equity.cummax()) / equity.cummax()
-    max_dd   = drawdown.min()
-    calmar   = cagr / abs(max_dd) if max_dd != 0 else 0
-
-    monthly  = returns.resample("ME").sum()
-    win_rate = (monthly > 0).mean()
-
-    return {
-        "label":        label,
-        "CAGR":         round(cagr * 100, 2),
-        "Sharpe":       round(sharpe, 2),
-        "Sortino":      round(sortino, 2),
-        "Max_DD":       round(max_dd * 100, 2),
-        "Calmar":       round(calmar, 2),
-        "Win_Rate_Mth": round(win_rate * 100, 1),
-        "Total_Return": round(total * 100, 1),
-    }
-
-
 def print_metrics(results: dict):
-    print("\n── Backtest Results ──────────────────────────────────────────────")
-    headers = ["Metric", "Rotation Strategy", "Nifty 50 B&H"]
-    keys    = ["CAGR", "Sharpe", "Sortino", "Max_DD", "Calmar",
-               "Win_Rate_Mth", "Total_Return"]
-    labels  = ["CAGR (%)", "Sharpe", "Sortino", "Max Drawdown (%)",
-               "Calmar", "Win Rate Monthly (%)", "Total Return (%)"]
-    ms, mb  = results["metrics_strat"], results["metrics_bench"]
-    print(f"  {'Metric':<22} {'Strategy':>16} {'B&H':>12}")
-    print("  " + "─" * 52)
+    keys = ["CAGR", "Sharpe", "Sortino", "Max_DD", "Calmar", "Win_Rate_Mth", "Total_Return"]
+    labels = ["CAGR (%)", "Sharpe", "Sortino", "Max Drawdown (%)", "Calmar", "Win Rate Monthly (%)", "Total Return (%)"]
+    ms, mb = results["metrics_strat"], results["metrics_bench"]
+    print(f"\n  {'Metric':<22} {'Strategy':>16} {'B&H':>12}")
+    print("  " + "-" * 52)
     for k, lbl in zip(keys, labels):
         print(f"  {lbl:<22} {ms[k]:>16} {mb[k]:>12}")
     print(f"\n  Monthly Turnover: {results['monthly_turnover']*100:.1f}%")
-    print("─" * 57)
 
-
-# ── Plots ─────────────────────────────────────────────────────────────────────
 
 def plot_results(results: dict, save_path: str = "outputs/backtest.png"):
     fig, axes = plt.subplots(3, 1, figsize=(14, 12))
@@ -176,16 +161,14 @@ def plot_results(results: dict, save_path: str = "outputs/backtest.png"):
     sd = results["strat_daily"]
     bd = results["bench_daily"]
 
-    # ── Equity curves ─────────────────────────────────────────────────────────
     ax = axes[0]
     ax.plot(se.index, se.values, color="#27ae60", lw=1.4, label="Rotation Strategy")
     ax.plot(be.index, be.values, color="#e74c3c", lw=1.0, ls="--", label="Nifty 50 B&H")
-    ax.set_ylabel("Cumulative Return (×)")
+    ax.set_ylabel("Cumulative Return (x)")
     ax.set_title("Equity Curve")
     ax.legend(fontsize=9)
     ax.grid(True, alpha=0.2)
 
-    # ── Drawdown ──────────────────────────────────────────────────────────────
     ax = axes[1]
     strat_dd = (se - se.cummax()) / se.cummax() * 100
     bench_dd = (be - be.cummax()) / be.cummax() * 100
@@ -196,13 +179,10 @@ def plot_results(results: dict, save_path: str = "outputs/backtest.png"):
     ax.legend(fontsize=9)
     ax.grid(True, alpha=0.2)
 
-    # ── Rolling Sharpe (252d) ─────────────────────────────────────────────────
     ax = axes[2]
-    daily_rf      = RISK_FREE_RATE / TRADING_DAYS
-    roll_sharpe_s = ((sd - daily_rf).rolling(252).mean() /
-                     sd.rolling(252).std() * np.sqrt(252))
-    roll_sharpe_b = ((bd - daily_rf).rolling(252).mean() /
-                     bd.rolling(252).std() * np.sqrt(252))
+    daily_rf = RISK_FREE_RATE / TRADING_DAYS
+    roll_sharpe_s = (sd - daily_rf).rolling(TRADING_DAYS).mean() / sd.rolling(TRADING_DAYS).std() * np.sqrt(TRADING_DAYS)
+    roll_sharpe_b = (bd - daily_rf).rolling(TRADING_DAYS).mean() / bd.rolling(TRADING_DAYS).std() * np.sqrt(TRADING_DAYS)
     ax.plot(roll_sharpe_s.index, roll_sharpe_s.values, color="#27ae60", lw=0.9, label="Strategy")
     ax.plot(roll_sharpe_b.index, roll_sharpe_b.values, color="#e74c3c", lw=0.9, ls="--", label="B&H")
     ax.axhline(0, color="gray", lw=0.8, ls=":")
@@ -214,22 +194,16 @@ def plot_results(results: dict, save_path: str = "outputs/backtest.png"):
 
     plt.tight_layout()
     plt.savefig(save_path, dpi=150, bbox_inches="tight")
-    plt.close()
-    print(f"📊 Saved → {save_path}")
+    plt.close(fig)
 
 
 def plot_sector_weights(results: dict, save_path: str = "outputs/sector_weights.png"):
-    """Stacked area chart of monthly sector weights over time."""
     w = results["weights_daily"].resample("ME").last()
-    w = w.loc[:, (w > 0).any()]          # drop sectors never selected
-
-    colors = ["#3498db","#e74c3c","#2ecc71","#f39c12","#9b59b6",
-              "#1abc9c","#e67e22","#e91e63","#00bcd4","#8bc34a"]
+    w = w.loc[:, (w > 0).any()]
+    colors = ["#3498db", "#e74c3c", "#2ecc71", "#f39c12", "#9b59b6", "#1abc9c", "#e67e22", "#e91e63", "#00bcd4", "#8bc34a"]
 
     fig, ax = plt.subplots(figsize=(14, 5))
-    ax.stackplot(w.index, [w[c] * 100 for c in w.columns],
-                 labels=w.columns.tolist(),
-                 colors=colors[:len(w.columns)], alpha=0.85)
+    ax.stackplot(w.index, [w[c] * 100 for c in w.columns], labels=w.columns.tolist(), colors=colors[: len(w.columns)], alpha=0.85)
     ax.set_ylabel("Portfolio Weight (%)")
     ax.set_title("Monthly Sector Allocation — Rotation Strategy")
     ax.legend(loc="upper left", fontsize=8, ncol=2)
@@ -237,45 +211,4 @@ def plot_sector_weights(results: dict, save_path: str = "outputs/sector_weights.
     ax.grid(True, alpha=0.2)
     plt.tight_layout()
     plt.savefig(save_path, dpi=150, bbox_inches="tight")
-    plt.close()
-    print(f"📊 Saved → {save_path}")
-
-
-# ── Entry point ───────────────────────────────────────────────────────────────
-
-if __name__ == "__main__":
-    from data import fetch_sectors
-    from features import build_monthly_signals
-    from strategy import generate_signals
-
-    prices  = fetch_sectors()
-    signals = build_monthly_signals(prices)
-    weights = generate_signals(signals)
-
-    results = run_backtest(prices, weights)
-    print_metrics(results)
-
-    # Save summary metrics
-    metrics = {
-        "CAGR": results["metrics_strat"]["CAGR"],
-        "Sharpe": results["metrics_strat"]["Sharpe"],
-        "Max_DD": results["metrics_strat"]["Max_DD"],
-        "Benchmark_CAGR": results["metrics_bench"]["CAGR"],
-        "Benchmark_Sharpe": results["metrics_bench"]["Sharpe"],
-    }
-    pd.DataFrame([metrics]).to_csv("data/backtest_summary.csv", index=False)
-    print("✅ Metrics saved → data/backtest_summary.csv")
-
-    plot_results(results)
-    plot_sector_weights(results)
-
-    # Save equity curves
-    eq = pd.DataFrame({
-        "strat_equity": results["strat_equity"],
-        "bench_equity": results["bench_equity"],
-        "strat_return": results["strat_daily"],
-        "bench_return": results["bench_daily"],
-    })
-    eq.to_csv("data/backtest_equity.csv")
-    print("✅ Equity curves saved → data/backtest_equity.csv")
-    
+    plt.close(fig)

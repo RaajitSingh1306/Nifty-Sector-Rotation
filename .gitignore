@@ -19,6 +19,7 @@ env/
 data/*
 outputs/*
 !data/sector_prices.csv
+!data/monthly_weights.csv
 !outputs/run_summary.json
 
 # OS

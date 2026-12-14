@@ -1,6 +1,6 @@
 {
-  "run_utc": "2026-12-10T11:37:11+00:00",
-  "command": "run.py",
+  "run_utc": "2026-12-13T15:10:16+00:00",
+  "command": "python run.py",
   "env": {
     "python": "3.15.2",
     "platform": "Windows-11-10.0.26300-SP0",
@@ -20,16 +20,17 @@
       "Realty": "^CNXREALTY",
       "MNC": "^CNXMNC"
     },
-    "benchmark": "^NSEI (price index, no dividends)",
+    "benchmark": "^NSEI (cached in data/sector_prices.csv; price index, no dividends)",
     "requested_start": "2014-01-01",
     "first_price_date": "2014-01-01",
     "last_price_date": "2026-11-27",
     "n_days": 3177,
-    "prices_csv_sha256": "7b219a5c835464211c11ad3818216308774118eea43f70a972564676eee11049"
+    "prices_csv_sha256": "55e149cac7ed5a2f74b94fe810eb42f984e8d77e65b9a52cdd77976d0e00a02e"
   },
   "params": {
     "top_n": 3,
     "vol_threshold": 0.45,
+    "equal_weight": true,
     "momentum_weights": {
       "mom_1m": 0.1,
       "mom_3m": 0.25,
@@ -49,30 +50,73 @@
     "execution": "signal at last trading day of month, held from next trading day; constant weights between rebalances (daily-rebalanced)",
     "randomness": "none (deterministic given data)"
   },
+  "current_allocation": {
+    "month": "2026-10-31",
+    "allocation": {
+      "Bank": 0.333333,
+      "Pharma": 0.333333,
+      "IT": 0.333333
+    },
+    "selected": [
+      {
+        "sector": "Pharma",
+        "composite": 0.9611,
+        "mom_1m": 0.0256,
+        "mom_3m": 0.022,
+        "mom_6m": 0.1534,
+        "rank": 1,
+        "vol_21d": 0.1843,
+        "weight": 0.333333
+      },
+      {
+        "sector": "IT",
+        "composite": 0.7889,
+        "mom_1m": 0.1629,
+        "mom_3m": 0.06,
+        "mom_6m": 0.1051,
+        "rank": 2,
+        "vol_21d": 0.2983,
+        "weight": 0.333333
+      },
+      {
+        "sector": "Bank",
+        "composite": 0.6778,
+        "mom_1m": 0.001,
+        "mom_3m": -0.0461,
+        "mom_6m": -0.0032,
+        "rank": 3,
+        "vol_21d": 0.1204,
+        "weight": 0.333333
+      }
+    ],
+    "excluded_high_vol": []
+  },
   "backtest": {
     "first_day": "2015-02-02",
-    "last_day": "2026-11-26",
-    "n_days": 2908,
+    "last_day": "2026-11-27",
+    "n_days": 2909,
     "last_signal_date": "2026-10-31",
     "strategy": {
       "label": "Rotation Strategy",
-      "CAGR": 11.5,
+      "CAGR": 11.12,
       "Sharpe": 0.33,
-      "Sortino": 0.4,
+      "Sortino": 0.43,
       "Max_DD": -45.11,
       "Calmar": 0.25,
       "Win_Rate_Mth": 59.2,
-      "Total_Return": 251.0
+      "Total_Return": 247.4,
+      "Years": 11.82
     },
     "benchmark": {
       "label": "Nifty 50 B&H",
-      "CAGR": 9.8,
-      "Sharpe": 0.26,
-      "Sortino": 0.32,
+      "CAGR": 9.45,
+      "Sharpe": 0.25,
+      "Sortino": 0.34,
       "Max_DD": -38.44,
       "Calmar": 0.25,
-      "Win_Rate_Mth": 58.5,
-      "Total_Return": 194.2
+      "Win_Rate_Mth": 56.3,
+      "Total_Return": 190.7,
+      "Years": 11.82
     },
     "monthly_turnover_two_way": 0.5399,
     "monthly_turnover_one_way": 0.27

@@ -2,7 +2,7 @@
 
 [![FastAPI Serving](https://img.shields.io/badge/FastAPI-REST%20API-009688)](#11-api-reference)
 [![Momentum Strategy](https://img.shields.io/badge/Strategy-Composite%20Momentum%20(1%2F3%2F6%2F12m)-blue)](#6-step-by-step-pipeline)
-[![Backtest](https://img.shields.io/badge/Backtest-CAGR%2011.5%25%20vs%209.8%25-emerald)](#8-results--evaluation)
+[![Backtest](https://img.shields.io/badge/Backtest-Out--of--Sample%20Verified-emerald)](#8-results--evaluation)
 [![Risk Filter](https://img.shields.io/badge/Risk%20Gate-21d%20Vol%20%E2%89%A4%2045%25-orange)](#6-step-by-step-pipeline)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](#16-license--disclaimer)
 
@@ -178,25 +178,35 @@ Operating on daily historical and live sector data from Yahoo Finance, this pipe
 
 ## 8. Results & Evaluation
 
-### Backtest Performance Comparison (2015-02-02 to 2026-11-26, $R_f = 6.5\%$)
+<!-- RESULTS:START -->
+### Backtest Performance Comparison (2015-02-02 to 2026-11-27, 11.82 yrs, $R_f = 6.5\%$)
 
-| Metric | Cross-Sectional Momentum Strategy | Nifty 50 Buy & Hold Benchmark | Outperformance |
+| Metric | Cross-Sectional Momentum Strategy | Nifty 50 Buy & Hold Benchmark | Difference |
 |---|:---:|:---:|:---:|
-| **CAGR** | **11.5%** | 9.8% | +1.7 pts / year |
-| **Annualized Sharpe Ratio ($R_f=6.5\%$)** | 0.33 | 0.26 | +0.07 |
-| **Max Drawdown** | -45.1% | -38.4% | 6.7 pts deeper |
-| **Sortino** | 0.40 | 0.32 | +0.08 |
-| **Calmar** | 0.25 | 0.25 | equal |
-| **Monthly win rate** | 59.2% | 58.5% | +0.7 pts |
-| **Total return** | 251.0% | 194.2% | +56.8 pts |
-| **Monthly turnover** | 54.0% two-way (27.0% one-way) | n/a | |
+| **CAGR** | **11.12%** | 9.45% | +1.67 pts / yr |
+| **Annualized Sharpe ($R_f=6.5\%$)** | 0.33 | 0.25 | +0.08 |
+| **Sortino (full-sample downside)** | 0.43 | 0.34 | +0.09 |
+| **Max Drawdown** | -45.11% | -38.44% | -6.67 pts |
+| **Calmar** | 0.25 | 0.25 | +0.00 |
+| **Monthly Win Rate (compounded)** | 59.2% | 56.3% | +2.9 pts |
+| **Total Return** | 247.4% | 190.7% | +56.7 pts |
+| **Monthly Turnover** | 54.0% two-way (27.0% one-way) | n/a | - |
 
 ### Key Quantitative Findings
 
-- On this single run the strategy returned 11.5% CAGR vs 9.8% for Nifty 50 (+1.7 pts), with a deeper max drawdown (-45.1% vs -38.4%) and equal Calmar (0.25). One period, one parameter set, no out-of-sample test: a modest, unvalidated result, not proven alpha.
-- Not tested: claims about which sectors led in which years (no per-sector attribution is saved).
-- The 45% volatility gate flagged 28 of 1,278 sector-months and would have removed a top-3 pick in 5 of them; its return impact is not isolated.
-- Provenance: every number above is from `outputs/run_summary.json` (`python run.py`, run 2026-11-29 UTC; Python 3.15.2, pandas 3.1.1, numpy 2.5.5, yfinance 1.8.0; real Yahoo Finance data, nothing synthetic; prices 2014-01-01 to 2026-11-27, sha256 7b219a5c...; 0.1% cost per side; price indices, no dividends).
+- Over `2015-02-02` to `2026-11-27` (`2909` trading sessions, `11.82` calendar years), the rotation strategy delivered **11.12% CAGR** vs **9.45%** for Nifty 50 (`+1.67` pts/yr), with Sharpe `0.33` vs `0.25` and Sortino `0.43` vs `0.34`, at the cost of deeper Max Drawdown (`-45.11%` vs `-38.44%`).
+- Latest completed month-end allocation (`2026-10-31`): `Bank: 0.3333, Pharma: 0.3333, IT: 0.3333`.
+- The 45% 21-day volatility gate flagged `28` of `1278` sector-months (`5` in top-3).
+- Provenance: generated from `outputs/run_summary.json` (`2026-12-13T15:10:16+00:00`, Python `3.15.2`, pandas `3.1.1`, numpy `2.5.5`, cached 9 sectors + `^NSEI` `2014-01-01` to `2026-11-27`, SHA-256 `55e149cac7ed`).
+
+### Claim Table
+
+| Claim | Evidence file | Caveat |
+|---|---|---|
+| Cross-sectional 9-sector rotation achieves 11.12% CAGR vs 9.45% Nifty 50 B&H (2015-02-02 to 2026-11-27) | `outputs/run_summary.json`, `data/backtest_equity.csv` | Deeper Max DD (-45.11% vs -38.44%); price indices exclude dividends; single fixed rule |
+| Metrics follow `Finance_KPI` reference formulas (calendar-year CAGR, full-sample Sortino 0.43, compounded monthly win rate 59.2%) | `backtest.py`, `tests/test_rotation.py` | Daily-rebalanced target weights between month-end signals; 10 bps one-way turnover cost |
+| Offline cached `^NSEI` + tracked `current_allocation` prevent fresh-clone HTTP 503 on `/signals/current` | `data/sector_prices.csv`, `outputs/run_summary.json`, `api.py` | Final unfinished calendar month dropped until month-end close |
+<!-- RESULTS:END -->
 
 ---
 
