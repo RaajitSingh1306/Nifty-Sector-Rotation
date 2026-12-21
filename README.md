@@ -1,8 +1,8 @@
 # Nifty Sector Rotation Strategy — Quantitative Momentum Pipeline
 
 [![FastAPI Serving](https://img.shields.io/badge/FastAPI-REST%20API-009688)](#11-api-reference)
-[![Momentum Strategy](https://img.shields.io/badge/Strategy-Composite%20Momentum%20(1%2F3%2F6%2F12m)-blue)](#6-step-by-step-pipeline)
-[![Backtest](https://img.shields.io/badge/Backtest-Fixed--Rule%20Historical-emerald)](#8-results--evaluation)
+[![Momentum Strategy](https://img.shields.io/badge/Strategy-Composite%20Momentum%20%281%2F3%2F6%2F12m%29-blue)](#6-step-by-step-pipeline)
+[![Backtest](https://img.shields.io/badge/Backtest-Fixed--Rule%20Historical-10b981)](#8-results--evaluation)
 [![Risk Filter](https://img.shields.io/badge/Risk%20Gate-21d%20Vol%20%E2%89%A4%2045%25-orange)](#6-step-by-step-pipeline)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](#15-license--disclaimer)
 
