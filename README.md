@@ -10,6 +10,26 @@ An institutional quantitative sector rotation strategy operating on Indian equit
 
 ---
 
+## Quick Start & Repo Layout
+
+```bash
+pip install -r requirements.txt
+python run.py              # run offline backtest & sync README metrics
+python run.py --check      # verify README.md matches outputs/run_summary.json
+python -m pytest -q        # run offline unit & API tests
+uvicorn api:app --reload   # serve FastAPI on http://localhost:8000
+```
+
+- `data.py` — fetch & cache 9 Nifty sector indices + `^NSEI` benchmark (`data/sector_prices.csv`).
+- `features.py` — multi-horizon log-return momentum, 21-day realized volatility, and cross-sectional ranks.
+- `strategy.py` — volatility risk gate, top-N selection, and monthly portfolio weights.
+- `backtest.py` — fixed-rule historical backtest engine, performance metrics, and matplotlib plots.
+- `run.py` — CLI pipeline orchestrator, `outputs/run_summary.json` writer, and README sync check.
+- `api.py` — FastAPI service exposing `/`, `/signals/current`, and `/backtest/summary`.
+- `tests/` — offline unit, backtest, API, and README sync tests.
+
+---
+
 ## Table of Contents
 
 - [1. What This Project Does](#1-what-this-project-does)

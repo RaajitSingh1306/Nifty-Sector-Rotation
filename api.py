@@ -17,26 +17,29 @@ BACKTEST_PATH = ROOT / "outputs" / "run_summary.json"
 
 @app.get("/")
 def health():
+    """Return service health status."""
     return {"status": "ok", "service": "nifty-sector-rotation"}
 
 
 @app.get("/signals/current")
 def current_signals():
+    """Return the latest completed month-end sector allocation."""
     if BACKTEST_PATH.exists():
-        data = json.loads(BACKTEST_PATH.read_text(encoding="utf-8"))
-        cur = data.get("current_allocation")
-        if cur and "month" in cur and "allocation" in cur:
-            return {"month": cur["month"], "allocation": cur["allocation"]}
+        summary_data = json.loads(BACKTEST_PATH.read_text(encoding="utf-8"))
+        current = summary_data.get("current_allocation")
+        if current and "month" in current and "allocation" in current:
+            return {"month": current["month"], "allocation": current["allocation"]}
     if WEIGHTS_PATH.exists():
         weights = pd.read_csv(WEIGHTS_PATH, index_col=0)
-        latest = {k: float(v) for k, v in weights.iloc[-1].to_dict().items() if v}
+        latest = {sector: float(val) for sector, val in weights.iloc[-1].to_dict().items() if val}
         return {"month": str(weights.index[-1]), "allocation": latest}
     raise HTTPException(503, "Run pipeline first: python run.py")
 
 
 @app.get("/backtest/summary")
 def backtest_summary():
+    """Return the saved backtest metrics summary from outputs/run_summary.json."""
     if not BACKTEST_PATH.exists():
         raise HTTPException(503, "Run pipeline first: python run.py")
-    data = json.loads(BACKTEST_PATH.read_text(encoding="utf-8"))
-    return data["backtest"]
+    summary_data = json.loads(BACKTEST_PATH.read_text(encoding="utf-8"))
+    return summary_data["backtest"]

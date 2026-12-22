@@ -49,8 +49,8 @@ def _inclusive_end(end: str | None) -> str | None:
     """yfinance treats `end` as exclusive; add +1 day so the final session is included."""
     if end is None:
         return None
-    dt = datetime.strptime(end, "%Y-%m-%d") + timedelta(days=1)
-    return dt.strftime("%Y-%m-%d")
+    next_day = datetime.strptime(end, "%Y-%m-%d") + timedelta(days=1)
+    return next_day.strftime("%Y-%m-%d")
 
 
 def _load_full_cache(
@@ -59,6 +59,7 @@ def _load_full_cache(
     cache: bool = True,
     ttl_days: int | None = None,
 ) -> pd.DataFrame:
+    """Load validated sector + benchmark prices from disk cache or download via yfinance."""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     cached_df: pd.DataFrame | None = None
 
@@ -75,18 +76,18 @@ def _load_full_cache(
 
     log.info("Downloading Nifty sector indices + ^NSEI ...")
     frames: dict[str, pd.Series] = {}
-    end_inc = _inclusive_end(end)
+    inclusive_end = _inclusive_end(end)
 
     for name, ticker in ALL_TICKERS.items():
         try:
-            raw = yf.download(ticker, start=start, end=end_inc, auto_adjust=True, progress=False)
-            if raw.empty:
+            raw_df = yf.download(ticker, start=start, end=inclusive_end, auto_adjust=True, progress=False)
+            if raw_df.empty:
                 log.warning("%s (%s) — no data returned", name, ticker)
                 continue
-            if isinstance(raw.columns, pd.MultiIndex):
-                raw.columns = raw.columns.get_level_values(0)
-            frames[name] = raw["Close"].rename(name)
-            log.info("  ok  %-8s  %d rows", name, len(raw))
+            if isinstance(raw_df.columns, pd.MultiIndex):
+                raw_df.columns = raw_df.columns.get_level_values(0)
+            frames[name] = raw_df["Close"].rename(name)
+            log.info("  ok  %-8s  %d rows", name, len(raw_df))
         except Exception as exc:  # noqa: BLE001
             log.error("  err %s (%s) — %s", name, ticker, exc)
 
@@ -98,13 +99,13 @@ def _load_full_cache(
 
     df = pd.concat(frames.values(), axis=1).dropna(how="all")
     df.index.name = "Date"
-    thin = [c for c in ALL_TICKERS if c in df.columns and df[c].notna().sum() < 1000]
-    missing = [n for n in ALL_TICKERS if n not in df.columns]
-    if thin or missing:
+    incomplete_cols = [col for col in ALL_TICKERS if col in df.columns and df[col].notna().sum() < 1000]
+    missing_cols = [name for name in ALL_TICKERS if name not in df.columns]
+    if incomplete_cols or missing_cols:
         if cached_df is not None:
-            log.warning("Incomplete download (thin=%s missing=%s); keeping existing cache.", thin, missing)
+            log.warning("Incomplete download (thin=%s missing=%s); keeping existing cache.", incomplete_cols, missing_cols)
             return cached_df
-        raise RuntimeError(f"Incomplete download, cache NOT written. thin={thin} missing={missing}")
+        raise RuntimeError(f"Incomplete download, cache NOT written. thin={incomplete_cols} missing={missing_cols}")
     df.to_csv(CACHE_PATH)
     log.info("Saved %d rows x %d series -> %s", df.shape[0], df.shape[1], CACHE_PATH)
     return df
@@ -129,12 +130,12 @@ def fetch_benchmark(
 ) -> pd.Series:
     """Return cached daily close prices for Nifty 50 (^NSEI)."""
     df = _load_full_cache(start=start, end=end, cache=cache, ttl_days=ttl_days)
-    s = df[BENCHMARK_COL].dropna().rename(BENCHMARK_COL)
+    bench_series = df[BENCHMARK_COL].dropna().rename(BENCHMARK_COL)
     if start:
-        s = s[s.index >= pd.Timestamp(start)]
+        bench_series = bench_series[bench_series.index >= pd.Timestamp(start)]
     if end:
-        s = s[s.index <= pd.Timestamp(end)]
-    return s
+        bench_series = bench_series[bench_series.index <= pd.Timestamp(end)]
+    return bench_series
 
 
 def monthly_log_returns(df: pd.DataFrame) -> pd.DataFrame:

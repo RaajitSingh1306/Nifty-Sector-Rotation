@@ -17,12 +17,14 @@ MONTHLY_WINDOWS = {"mom_1m": 1, "mom_3m": 3, "mom_6m": 6, "mom_12m": 12}
 
 
 def realised_vol(prices: pd.DataFrame, window: int = 21) -> pd.DataFrame:
+    """Compute annualized rolling volatility from daily log returns."""
     filled = prices.ffill(limit=5)
     log_ret = np.log(filled / filled.shift(1))
     return log_ret.rolling(window).std() * np.sqrt(252)
 
 
 def rolling_correlation(prices: pd.DataFrame, window: int = 63, date: pd.Timestamp | None = None) -> pd.DataFrame:
+    """Compute trailing pairwise log-return correlation matrix ending on `date`."""
     log_ret = np.log(prices / prices.shift(1)).dropna()
     if date is None:
         date = log_ret.index[-1]
@@ -42,10 +44,10 @@ def build_monthly_signals(prices: pd.DataFrame) -> pd.DataFrame:
         monthly = monthly.iloc[:-1]
     sectors = monthly.columns.tolist()
 
-    mom_raw = {label: np.log(monthly / monthly.shift(w)) for label, w in MONTHLY_WINDOWS.items()}
-    ranked = {k: v.rank(axis=1, pct=True) for k, v in mom_raw.items()}
-    composite = sum(ranked[k] * w for k, w in MOMENTUM_WEIGHTS.items())
-    vol = realised_vol(prices).resample("ME").last()
+    mom_raw = {label: np.log(monthly / monthly.shift(window)) for label, window in MONTHLY_WINDOWS.items()}
+    ranked = {key: val.rank(axis=1, pct=True) for key, val in mom_raw.items()}
+    composite = sum(ranked[key] * weight for key, weight in MOMENTUM_WEIGHTS.items())
+    monthly_vol = realised_vol(prices).resample("ME").last()
 
     rows = []
     for date in composite.index:
@@ -53,21 +55,21 @@ def build_monthly_signals(prices: pd.DataFrame) -> pd.DataFrame:
         if row_comp.isna().all():
             continue
         for sector in sectors:
-            comp_val = row_comp[sector]
-            if pd.isna(comp_val):
+            composite_val = row_comp[sector]
+            if pd.isna(composite_val):
                 continue
             row = {
                 "date": date,
                 "sector": sector,
-                "composite": round(float(comp_val), 4),
+                "composite": round(float(composite_val), 4),
                 "vol_21d": (
-                    round(float(vol.loc[date, sector]), 4)
-                    if date in vol.index and sector in vol.columns and not pd.isna(vol.loc[date, sector])
+                    round(float(monthly_vol.loc[date, sector]), 4)
+                    if date in monthly_vol.index and sector in monthly_vol.columns and not pd.isna(monthly_vol.loc[date, sector])
                     else None
                 ),
             }
-            for label, mdf in mom_raw.items():
-                val = mdf.loc[date, sector] if date in mdf.index else np.nan
+            for label, mom_df in mom_raw.items():
+                val = mom_df.loc[date, sector] if date in mom_df.index else np.nan
                 row[label] = round(float(val), 4) if not pd.isna(val) else None
             rows.append(row)
 
