@@ -82,6 +82,45 @@ def _calc_metrics(returns: pd.Series, label: str) -> dict:
     }
 
 
+def _equal_weight_signals(prices: pd.DataFrame, index: pd.DatetimeIndex) -> pd.DataFrame:
+    """Monthly equal-weight baseline across all available sectors (no momentum, no vol gate)."""
+    monthly_dates = prices.resample("ME").last().index
+    eq = pd.DataFrame(1.0 / len(prices.columns), index=monthly_dates, columns=prices.columns)
+    return eq[eq.index.isin(index) | (eq.index >= index.min())].reindex(index, method="ffill").dropna()
+
+
+def block_bootstrap_sharpe_diff_ci(
+    ret_a: pd.Series,
+    ret_b: pd.Series,
+    n_boot: int = 2000,
+    block_len: int = 20,
+    seed: int = 42,
+) -> tuple[float, float]:
+    """Circular block-bootstrap 95% CI for annualized Sharpe(ret_a) - Sharpe(ret_b)."""
+    aligned = pd.concat([ret_a.rename("a"), ret_b.rename("b")], axis=1).dropna()
+    a = aligned["a"].to_numpy(dtype=float) - RISK_FREE_RATE / TRADING_DAYS
+    b = aligned["b"].to_numpy(dtype=float) - RISK_FREE_RATE / TRADING_DAYS
+    n = len(a)
+    if n < block_len:
+        return (0.0, 0.0)
+    rng = np.random.default_rng(seed)
+    n_blocks = int(math.ceil(n / block_len))
+    diffs = np.empty(n_boot, dtype=float)
+    sqrt_ann = np.sqrt(TRADING_DAYS)
+    for i in range(n_boot):
+        starts = rng.integers(0, n, size=n_blocks)
+        idx = np.concatenate([(s + np.arange(block_len)) % n for s in starts])[:n]
+        sa = a[idx]
+        sb = b[idx]
+        std_a = sa.std(ddof=1)
+        std_b = sb.std(ddof=1)
+        sh_a = (sa.mean() / std_a) * sqrt_ann if std_a > 0 else 0.0
+        sh_b = (sb.mean() / std_b) * sqrt_ann if std_b > 0 else 0.0
+        diffs[i] = sh_a - sh_b
+    lo, hi = np.percentile(diffs, [2.5, 97.5])
+    return (round(float(lo), 2), round(float(hi), 2))
+
+
 def run_backtest(
     prices: pd.DataFrame,
     weights: pd.DataFrame,
@@ -142,6 +181,41 @@ def run_backtest(
         "metrics_bench": bench_metrics,
         "monthly_turnover": round(monthly_turnover, 4),
     }
+
+
+def run_baselines(
+    prices: pd.DataFrame,
+    signals: pd.DataFrame,
+    weights: pd.DataFrame,
+    bench_prices: pd.Series | None = None,
+    transaction_cost: float = TRANSACTION_COST,
+) -> dict:
+    """Evaluate strategy alongside equal-weight-all-9 and no-volatility-gate baselines plus Sharpe CIs."""
+    import strategy as strategy_mod
+
+    main_res = run_backtest(prices, weights, bench_prices=bench_prices, transaction_cost=transaction_cost)
+    common_idx = main_res["strat_daily"].index
+
+    # Equal-weight all 9 sectors (rebalanced monthly on the same dates as strategy weights)
+    ew_weights = pd.DataFrame(1.0 / len(weights.columns), index=weights.index, columns=weights.columns)
+    ew_res = run_backtest(prices, ew_weights, bench_prices=bench_prices, transaction_cost=transaction_cost)
+    ew_daily = ew_res["strat_daily"].reindex(common_idx).dropna()
+    ew_metrics = _calc_metrics(ew_daily, "All 9 Equal Weight")
+
+    # Same momentum strategy with volatility gate disabled
+    nogate_weights = strategy_mod.generate_signals(signals, vol_threshold=None)
+    nogate_res = run_backtest(prices, nogate_weights, bench_prices=bench_prices, transaction_cost=transaction_cost)
+    nogate_daily = nogate_res["strat_daily"].reindex(common_idx).dropna()
+    nogate_metrics = _calc_metrics(nogate_daily, "No Volatility Gate")
+
+    ci_vs_bench = block_bootstrap_sharpe_diff_ci(main_res["strat_daily"], main_res["bench_daily"])
+    ci_vs_ew = block_bootstrap_sharpe_diff_ci(main_res["strat_daily"], ew_daily)
+
+    main_res["equal_weight_9"] = ew_metrics
+    main_res["no_vol_gate"] = nogate_metrics
+    main_res["sharpe_diff_ci_vs_bench"] = list(ci_vs_bench)
+    main_res["sharpe_diff_ci_vs_ew9"] = list(ci_vs_ew)
+    return main_res
 
 
 def print_metrics(results: dict):

@@ -2,7 +2,7 @@
 
 **Status:** Working   ·   **Demo:** none (local FastAPI service `api.py` reading `outputs/run_summary.json`)
 
-Backtests a monthly cross-sectional momentum strategy across 9 Nifty sector indices with a 45% 21-day volatility risk gate against Nifty 50 buy-and-hold (`2015-02-02` to `2026-11-27`, `11.82` yrs, `R_f = 6.5%`). The strategy achieves **11.12% CAGR** (Sharpe `0.33`, Sortino `0.43`) vs **9.45% CAGR** (Sharpe `0.25`, Sortino `0.34`) for Nifty 50, at the cost of deeper max drawdown (`-45.11%` vs `-38.44%`).
+Backtests a monthly cross-sectional momentum strategy across 9 Nifty sector indices with a 45% 21-day volatility risk gate against equal-weight-all-9, no-gate momentum, and Nifty 50 buy-and-hold (`2015-02-02` to `2026-11-27`, `11.82` yrs, `R_f = 6.5%`). **Key finding (null result):** plain equal-weight across all 9 sectors beats the strategy (**11.66% CAGR**, Sharpe `0.37`, Max DD `-40.49%` vs **11.12%**, Sharpe `0.33`, Max DD `-45.11%`), removing the volatility gate raises CAGR to **12.04%**, and the Sharpe difference vs Nifty 50 (`+0.08`) is not statistically significant (`95%` bootstrap CI includes `0`).
 
 ## Problem
 
@@ -85,49 +85,51 @@ uvicorn api:app --port 8000
 <!-- RESULTS:START -->
 ### Backtest Performance Comparison (2015-02-02 to 2026-11-27, 11.82 yrs, $R_f = 6.5\%$)
 
-| Metric | Cross-Sectional Momentum Strategy | Nifty 50 Buy & Hold Benchmark | Difference |
-|---|:---:|:---:|:---:|
-| **CAGR** | **11.12%** | 9.45% | +1.67 pts / yr |
-| **Annualized Sharpe ($R_f=6.5\%$)** | 0.33 | 0.25 | +0.08 |
-| **Sortino (full-sample downside)** | 0.43 | 0.34 | +0.09 |
-| **Max Drawdown** | -45.11% | -38.44% | -6.67 pts |
-| **Calmar** | 0.25 | 0.25 | +0.00 |
-| **Monthly Win Rate (compounded)** | 59.2% | 56.3% | +2.9 pts |
-| **Total Return** | 247.4% | 190.7% | +56.7 pts |
-| **Monthly Turnover** | 54.0% two-way (27.0% one-way) | n/a | - |
+| Metric | Momentum + Vol Gate | All 9 Equal Weight | Momentum (No Gate) | Nifty 50 B&H |
+|---|:---:|:---:|:---:|:---:|
+| **CAGR** | **11.12%** | 11.66% | 12.04% | 9.45% |
+| **Annualized Sharpe ($R_f=6.5\%$)** | 0.33 | 0.37 | 0.37 | 0.25 |
+| **Sortino (full-sample downside)** | 0.43 | 0.50 | 0.49 | 0.34 |
+| **Max Drawdown** | -45.11% | -40.49% | -45.11% | -38.44% |
+| **Calmar** | 0.25 | 0.29 | 0.27 | 0.25 |
+| **Monthly Win Rate (compounded)** | 59.2% | 59.9% | 59.9% | 56.3% |
+| **Total Return** | 247.4% | 268.0% | 283.0% | 190.7% |
+| **Monthly Turnover** | 54.0% two-way (27.0% one-way) | n/a | n/a | n/a |
 
 ### Key Quantitative Findings
 
-- Over `2015-02-02` to `2026-11-27` (`2909` trading sessions, `11.82` calendar years), the rotation strategy delivered **11.12% CAGR** vs **9.45%** for Nifty 50 (`+1.67` pts/yr), with Sharpe `0.33` vs `0.25` and Sortino `0.43` vs `0.34`, at the cost of deeper Max Drawdown (`-45.11%` vs `-38.44%`).
+- **Null result vs. equal weight and Nifty 50:** Plain equal-weight across all 9 sectors delivered **11.66% CAGR** (Sharpe `0.37`, Max DD `-40.49%`), beating the momentum + vol-gate strategy (**11.12% CAGR**, Sharpe `0.33`, Max DD `-45.11%`; delta `-0.54` pts/yr, Sharpe `-0.04`, 95% block-bootstrap CI `[-0.33, 0.27]`).
+- **Volatility gate ablation:** Removing the 45% 21-day volatility gate improved CAGR from **11.12%** to **12.04%** (Sharpe `0.37`, Max DD `-45.11%`).
+- **Vs. Nifty 50 B&H:** The strategy beat Nifty 50 (`9.45%` CAGR, Sharpe `0.25`) by `+1.67` pts/yr, but the Sharpe difference (`+0.08`) is **not statistically significant** (95% circular block-bootstrap CI `[-0.27, 0.44]`). The edge over Nifty 50 comes from broad sector exposure, not momentum or the volatility gate.
 - Latest completed month-end allocation (`2026-10-31`): `Bank: 0.3333, Pharma: 0.3333, IT: 0.3333`.
 - The 45% 21-day volatility gate flagged `28` of `1278` sector-months (`5` in top-3).
-- Provenance: generated from `outputs/run_summary.json` (`2026-12-13T15:10:16+00:00`, Python `3.15.2`, pandas `3.1.1`, numpy `2.5.5`, cached 9 sectors + `^NSEI` `2014-01-01` to `2026-11-27`, SHA-256 `55e149cac7ed`).
+- Provenance: generated from `outputs/run_summary.json` (`2026-12-23T05:29:14+00:00`, Python `3.15.2`, pandas `3.1.1`, numpy `2.5.5`, cached 9 sectors + `^NSEI` `2014-01-01` to `2026-11-27`, SHA-256 `55e149cac7ed`).
 
 ### Claim Table
 
 | Claim | Evidence file | Caveat |
 |---|---|---|
-| Cross-sectional 9-sector rotation achieves 11.12% CAGR vs 9.45% Nifty 50 B&H (2015-02-02 to 2026-11-27) | `outputs/run_summary.json`, `data/backtest_equity.csv` | Deeper Max DD (-45.11% vs -38.44%); price indices exclude dividends; single fixed rule |
+| Plain equal-weight all-9 sectors (11.66% CAGR, Sharpe 0.37, Max DD -40.49%) beats the momentum + vol-gate strategy (11.12% CAGR, Sharpe 0.33, Max DD -45.11%) | `outputs/run_summary.json`, `backtest.py` | Price indices exclude dividends; single fixed rule |
+| Sharpe difference vs Nifty 50 (+0.08) has 95% block-bootstrap CI [-0.27, 0.44] (includes 0) | `outputs/run_summary.json`, `backtest.py` | 2,000 circular block resamples (block length 20 sessions) |
 | Metrics follow `Finance_KPI` reference formulas (calendar-year CAGR, full-sample Sortino 0.43, compounded monthly win rate 59.2%) | `backtest.py`, `tests/test_rotation.py` | Daily-rebalanced target weights between month-end signals; 10 bps one-way turnover cost |
 | Offline cached `^NSEI` + tracked `current_allocation` prevent fresh-clone HTTP 503 on `/signals/current` | `data/sector_prices.csv`, `outputs/run_summary.json`, `api.py` | Final unfinished calendar month dropped until month-end close |
 <!-- RESULTS:END -->
 
 **What didn't work / trade-offs:**
-- **Drawdown:** Deeper max drawdown (`-45.11%`) than Nifty 50 (`-38.44%`) despite the 45% vol gate.
-- **No isolated ablation** of the 45% vol gate or weight sensitivity yet.
+- **Momentum and vol gate do not beat equal weight:** Plain equal-weight across all 9 sectors achieves higher CAGR, higher Sharpe, and shallower drawdown than the momentum + vol-gate strategy.
+- **Drawdown:** Deeper max drawdown (`-45.11%`) than Nifty 50 (`-38.44%`) and equal-weight-9 (`-40.49%`) despite the 45% vol gate.
 
 ## Project limitations
 
-- **Single fixed rule:** No walk-forward parameter tuning or block-bootstrap Sharpe significance test.
+- **Single fixed rule:** No walk-forward parameter tuning; heuristic 10/25/40/25 weights.
 - **Price indices only:** Excludes dividends and Indian capital-gains/STT taxes.
 
 ## Possible upgrades
 
-1. **Ablate the 45% volatility gate** and compare inverse-volatility weighting vs equal 33.33% weights.
-2. **Add bootstrap Sharpe-diff CIs** (like `volatility-intelligence-platform`) to test whether `+0.08` Sharpe is statistically significant.
-3. **Include total-return indices (TRI)** and realistic STT/brokerage/tax drag.
-4. **Add cash/trend filter** (e.g., `^NSEI` 200-DMA) to evaluate drawdown reduction.
-5. **Expand universe** to Nifty thematic/factor indices once clean long histories are available.
+1. **Compare inverse-volatility weighting** vs equal 33.33% weights.
+2. **Include total-return indices (TRI)** and realistic STT/brokerage/tax drag.
+3. **Add cash/trend filter** (e.g., `^NSEI` 200-DMA) to evaluate drawdown reduction.
+4. **Expand universe** to Nifty thematic/factor indices once clean long histories are available.
 
 ## License
 

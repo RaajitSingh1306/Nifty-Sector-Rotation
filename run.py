@@ -47,6 +47,10 @@ def render_results_block(summary: dict) -> str:
     backtest_data = summary["backtest"]
     strategy_metrics = backtest_data["strategy"]
     bench_metrics = backtest_data["benchmark"]
+    ew_metrics = backtest_data["equal_weight_9"]
+    nogate_metrics = backtest_data["no_vol_gate"]
+    ci_bench = backtest_data["sharpe_diff_ci_vs_bench"]
+    ci_ew = backtest_data["sharpe_diff_ci_vs_ew9"]
     vol_gate = summary["vol_gate"]
     data_meta = summary["data"]
     current_alloc = summary["current_allocation"]
@@ -54,31 +58,30 @@ def render_results_block(summary: dict) -> str:
 
     cagr_diff = round(strategy_metrics["CAGR"] - bench_metrics["CAGR"], 2)
     sharpe_diff = round(strategy_metrics["Sharpe"] - bench_metrics["Sharpe"], 2)
-    dd_diff = round(strategy_metrics["Max_DD"] - bench_metrics["Max_DD"], 2)
-    sortino_diff = round(strategy_metrics["Sortino"] - bench_metrics["Sortino"], 2)
-    calmar_diff = round(strategy_metrics["Calmar"] - bench_metrics["Calmar"], 2)
-    win_rate_diff = round(strategy_metrics["Win_Rate_Mth"] - bench_metrics["Win_Rate_Mth"], 1)
-    total_return_diff = round(strategy_metrics["Total_Return"] - bench_metrics["Total_Return"], 1)
+    cagr_vs_ew = round(strategy_metrics["CAGR"] - ew_metrics["CAGR"], 2)
+    sharpe_vs_ew = round(strategy_metrics["Sharpe"] - ew_metrics["Sharpe"], 2)
 
     alloc_str = ", ".join(f"{sector}: {weight:.4f}" for sector, weight in current_alloc["allocation"].items())
 
     lines = [
         f"### Backtest Performance Comparison ({backtest_data['first_day']} to {backtest_data['last_day']}, {strategy_metrics['Years']:.2f} yrs, $R_f = 6.5\\%$)",
         "",
-        "| Metric | Cross-Sectional Momentum Strategy | Nifty 50 Buy & Hold Benchmark | Difference |",
-        "|---|:---:|:---:|:---:|",
-        f"| **CAGR** | **{strategy_metrics['CAGR']:.2f}%** | {bench_metrics['CAGR']:.2f}% | {cagr_diff:+.2f} pts / yr |",
-        f"| **Annualized Sharpe ($R_f=6.5\\%$)** | {strategy_metrics['Sharpe']:.2f} | {bench_metrics['Sharpe']:.2f} | {sharpe_diff:+.2f} |",
-        f"| **Sortino (full-sample downside)** | {strategy_metrics['Sortino']:.2f} | {bench_metrics['Sortino']:.2f} | {sortino_diff:+.2f} |",
-        f"| **Max Drawdown** | {strategy_metrics['Max_DD']:.2f}% | {bench_metrics['Max_DD']:.2f}% | {dd_diff:+.2f} pts |",
-        f"| **Calmar** | {strategy_metrics['Calmar']:.2f} | {bench_metrics['Calmar']:.2f} | {calmar_diff:+.2f} |",
-        f"| **Monthly Win Rate (compounded)** | {strategy_metrics['Win_Rate_Mth']:.1f}% | {bench_metrics['Win_Rate_Mth']:.1f}% | {win_rate_diff:+.1f} pts |",
-        f"| **Total Return** | {strategy_metrics['Total_Return']:.1f}% | {bench_metrics['Total_Return']:.1f}% | {total_return_diff:+.1f} pts |",
-        f"| **Monthly Turnover** | {backtest_data['monthly_turnover_two_way']*100:.1f}% two-way ({backtest_data['monthly_turnover_one_way']*100:.1f}% one-way) | n/a | - |",
+        "| Metric | Momentum + Vol Gate | All 9 Equal Weight | Momentum (No Gate) | Nifty 50 B&H |",
+        "|---|:---:|:---:|:---:|:---:|",
+        f"| **CAGR** | **{strategy_metrics['CAGR']:.2f}%** | {ew_metrics['CAGR']:.2f}% | {nogate_metrics['CAGR']:.2f}% | {bench_metrics['CAGR']:.2f}% |",
+        f"| **Annualized Sharpe ($R_f=6.5\\%$)** | {strategy_metrics['Sharpe']:.2f} | {ew_metrics['Sharpe']:.2f} | {nogate_metrics['Sharpe']:.2f} | {bench_metrics['Sharpe']:.2f} |",
+        f"| **Sortino (full-sample downside)** | {strategy_metrics['Sortino']:.2f} | {ew_metrics['Sortino']:.2f} | {nogate_metrics['Sortino']:.2f} | {bench_metrics['Sortino']:.2f} |",
+        f"| **Max Drawdown** | {strategy_metrics['Max_DD']:.2f}% | {ew_metrics['Max_DD']:.2f}% | {nogate_metrics['Max_DD']:.2f}% | {bench_metrics['Max_DD']:.2f}% |",
+        f"| **Calmar** | {strategy_metrics['Calmar']:.2f} | {ew_metrics['Calmar']:.2f} | {nogate_metrics['Calmar']:.2f} | {bench_metrics['Calmar']:.2f} |",
+        f"| **Monthly Win Rate (compounded)** | {strategy_metrics['Win_Rate_Mth']:.1f}% | {ew_metrics['Win_Rate_Mth']:.1f}% | {nogate_metrics['Win_Rate_Mth']:.1f}% | {bench_metrics['Win_Rate_Mth']:.1f}% |",
+        f"| **Total Return** | {strategy_metrics['Total_Return']:.1f}% | {ew_metrics['Total_Return']:.1f}% | {nogate_metrics['Total_Return']:.1f}% | {bench_metrics['Total_Return']:.1f}% |",
+        f"| **Monthly Turnover** | {backtest_data['monthly_turnover_two_way']*100:.1f}% two-way ({backtest_data['monthly_turnover_one_way']*100:.1f}% one-way) | n/a | n/a | n/a |",
         "",
         "### Key Quantitative Findings",
         "",
-        f"- Over `{backtest_data['first_day']}` to `{backtest_data['last_day']}` (`{backtest_data['n_days']}` trading sessions, `{strategy_metrics['Years']:.2f}` calendar years), the rotation strategy delivered **{strategy_metrics['CAGR']:.2f}% CAGR** vs **{bench_metrics['CAGR']:.2f}%** for Nifty 50 (`{cagr_diff:+.2f}` pts/yr), with Sharpe `{strategy_metrics['Sharpe']:.2f}` vs `{bench_metrics['Sharpe']:.2f}` and Sortino `{strategy_metrics['Sortino']:.2f}` vs `{bench_metrics['Sortino']:.2f}`, at the cost of deeper Max Drawdown (`{strategy_metrics['Max_DD']:.2f}%` vs `{bench_metrics['Max_DD']:.2f}%`).",
+        f"- **Null result vs. equal weight and Nifty 50:** Plain equal-weight across all 9 sectors delivered **{ew_metrics['CAGR']:.2f}% CAGR** (Sharpe `{ew_metrics['Sharpe']:.2f}`, Max DD `{ew_metrics['Max_DD']:.2f}%`), beating the momentum + vol-gate strategy (**{strategy_metrics['CAGR']:.2f}% CAGR**, Sharpe `{strategy_metrics['Sharpe']:.2f}`, Max DD `{strategy_metrics['Max_DD']:.2f}%`; delta `{cagr_vs_ew:+.2f}` pts/yr, Sharpe `{sharpe_vs_ew:+.2f}`, 95% block-bootstrap CI `[{ci_ew[0]:.2f}, {ci_ew[1]:.2f}]`).",
+        f"- **Volatility gate ablation:** Removing the 45% 21-day volatility gate improved CAGR from **{strategy_metrics['CAGR']:.2f}%** to **{nogate_metrics['CAGR']:.2f}%** (Sharpe `{nogate_metrics['Sharpe']:.2f}`, Max DD `{nogate_metrics['Max_DD']:.2f}%`).",
+        f"- **Vs. Nifty 50 B&H:** The strategy beat Nifty 50 (`{bench_metrics['CAGR']:.2f}%` CAGR, Sharpe `{bench_metrics['Sharpe']:.2f}`) by `{cagr_diff:+.2f}` pts/yr, but the Sharpe difference (`{sharpe_diff:+.2f}`) is **not statistically significant** (95% circular block-bootstrap CI `[{ci_bench[0]:.2f}, {ci_bench[1]:.2f}]`). The edge over Nifty 50 comes from broad sector exposure, not momentum or the volatility gate.",
         f"- Latest completed month-end allocation (`{current_alloc['month']}`): `{alloc_str}`.",
         f"- The 45% 21-day volatility gate flagged `{vol_gate['vol_above_threshold']}` of `{vol_gate['sector_months']}` sector-months (`{vol_gate['above_threshold_and_in_top_n']}` in top-3).",
         f"- Provenance: generated from `outputs/run_summary.json` (`{summary['run_utc']}`, Python `{env['python']}`, pandas `{env['pandas']}`, numpy `{env['numpy']}`, cached 9 sectors + `^NSEI` `{data_meta['first_price_date']}` to `{data_meta['last_price_date']}`, SHA-256 `{data_meta['prices_csv_sha256'][:12]}`).",
@@ -87,7 +90,8 @@ def render_results_block(summary: dict) -> str:
         "",
         "| Claim | Evidence file | Caveat |",
         "|---|---|---|",
-        f"| Cross-sectional 9-sector rotation achieves {strategy_metrics['CAGR']:.2f}% CAGR vs {bench_metrics['CAGR']:.2f}% Nifty 50 B&H ({backtest_data['first_day']} to {backtest_data['last_day']}) | `outputs/run_summary.json`, `data/backtest_equity.csv` | Deeper Max DD ({strategy_metrics['Max_DD']:.2f}% vs {bench_metrics['Max_DD']:.2f}%); price indices exclude dividends; single fixed rule |",
+        f"| Plain equal-weight all-9 sectors ({ew_metrics['CAGR']:.2f}% CAGR, Sharpe {ew_metrics['Sharpe']:.2f}, Max DD {ew_metrics['Max_DD']:.2f}%) beats the momentum + vol-gate strategy ({strategy_metrics['CAGR']:.2f}% CAGR, Sharpe {strategy_metrics['Sharpe']:.2f}, Max DD {strategy_metrics['Max_DD']:.2f}%) | `outputs/run_summary.json`, `backtest.py` | Price indices exclude dividends; single fixed rule |",
+        f"| Sharpe difference vs Nifty 50 ({sharpe_diff:+.2f}) has 95% block-bootstrap CI [{ci_bench[0]:.2f}, {ci_bench[1]:.2f}] (includes 0) | `outputs/run_summary.json`, `backtest.py` | 2,000 circular block resamples (block length 20 sessions) |",
         f"| Metrics follow `Finance_KPI` reference formulas (calendar-year CAGR, full-sample Sortino {strategy_metrics['Sortino']:.2f}, compounded monthly win rate {strategy_metrics['Win_Rate_Mth']:.1f}%) | `backtest.py`, `tests/test_rotation.py` | Daily-rebalanced target weights between month-end signals; 10 bps one-way turnover cost |",
         "| Offline cached `^NSEI` + tracked `current_allocation` prevent fresh-clone HTTP 503 on `/signals/current` | `data/sector_prices.csv`, `outputs/run_summary.json`, `api.py` | Final unfinished calendar month dropped until month-end close |",
     ]
@@ -145,7 +149,7 @@ def main(argv: list[str] | None = None) -> None:
     alloc = strategy_mod.get_current_allocation(signals)
     strategy_mod.print_allocation(alloc)
 
-    results = backtest_mod.run_backtest(prices, weights, bench_prices=bench)
+    results = backtest_mod.run_baselines(prices, signals, weights, bench_prices=bench)
     backtest_mod.print_metrics(results)
     backtest_mod.plot_results(results, str(ROOT / "outputs" / "backtest.png"))
     backtest_mod.plot_sector_weights(results, str(ROOT / "outputs" / "sector_weights.png"))
@@ -211,7 +215,11 @@ def main(argv: list[str] | None = None) -> None:
             "n_days": int(len(equity_df)),
             "last_signal_date": str(signals["date"].max().date()),
             "strategy": results["metrics_strat"],
+            "equal_weight_9": results["equal_weight_9"],
+            "no_vol_gate": results["no_vol_gate"],
             "benchmark": results["metrics_bench"],
+            "sharpe_diff_ci_vs_bench": results["sharpe_diff_ci_vs_bench"],
+            "sharpe_diff_ci_vs_ew9": results["sharpe_diff_ci_vs_ew9"],
             "monthly_turnover_two_way": two_way,
             "monthly_turnover_one_way": round(two_way / 2, 4),
         },

@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-13T15:10:16+00:00",
+  "run_utc": "2026-12-23T05:29:14+00:00",
   "command": "python run.py",
   "env": {
     "python": "3.15.2",
@@ -107,6 +107,28 @@
       "Total_Return": 247.4,
       "Years": 11.82
     },
+    "equal_weight_9": {
+      "label": "All 9 Equal Weight",
+      "CAGR": 11.66,
+      "Sharpe": 0.37,
+      "Sortino": 0.5,
+      "Max_DD": -40.49,
+      "Calmar": 0.29,
+      "Win_Rate_Mth": 59.9,
+      "Total_Return": 268.0,
+      "Years": 11.82
+    },
+    "no_vol_gate": {
+      "label": "No Volatility Gate",
+      "CAGR": 12.04,
+      "Sharpe": 0.37,
+      "Sortino": 0.49,
+      "Max_DD": -45.11,
+      "Calmar": 0.27,
+      "Win_Rate_Mth": 59.9,
+      "Total_Return": 283.0,
+      "Years": 11.82
+    },
     "benchmark": {
       "label": "Nifty 50 B&H",
       "CAGR": 9.45,
@@ -118,6 +140,14 @@
       "Total_Return": 190.7,
       "Years": 11.82
     },
+    "sharpe_diff_ci_vs_bench": [
+      -0.27,
+      0.44
+    ],
+    "sharpe_diff_ci_vs_ew9": [
+      -0.33,
+      0.27
+    ],
     "monthly_turnover_two_way": 0.5399,
     "monthly_turnover_one_way": 0.27
   },
