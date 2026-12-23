@@ -1,6 +1,6 @@
 # Nifty Sector Rotation — Quantitative Momentum Strategy
 
-**Status:** Working   ·   **Demo:** none (local FastAPI service `api.py` reading `outputs/run_summary.json`)
+**Status:** Working   ·   **Demo:** none (local FastAPI service `api.py` reading `outputs/run_summary.json`)   ·   **Repo:** [GitHub](https://github.com/RaajitSingh1306/Nifty-Sector-Rotation)
 
 Backtests a monthly cross-sectional momentum strategy across 9 Nifty sector indices with a 45% 21-day volatility risk gate against equal-weight-all-9, no-gate momentum, and Nifty 50 buy-and-hold (`2015-02-02` to `2026-11-27`, `11.82` yrs, `R_f = 6.5%`). **Key finding (null result):** plain equal-weight across all 9 sectors beats the strategy (**11.66% CAGR**, Sharpe `0.37`, Max DD `-40.49%` vs **11.12%**, Sharpe `0.33`, Max DD `-45.11%`), removing the volatility gate raises CAGR to **12.04%**, and the Sharpe difference vs Nifty 50 (`+0.08`) is not statistically significant (`95%` bootstrap CI includes `0`).
 
